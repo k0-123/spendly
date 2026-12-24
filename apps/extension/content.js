@@ -33,7 +33,7 @@
     [hidden] { display: none !important; } dialog ol { padding-left: 20px; }
     p { margin: 0 0 10px; } .note { color: #55655c; font-size: 12px; }`;
 
-  const BRAND = "AdAndaza";
+  const BRAND = "AdLens";
   const day = (ms) => (ms === null ? null : new Date(ms).toISOString().slice(0, 10));
   const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? "", className: cls ?? "" });
 

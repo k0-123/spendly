@@ -52,7 +52,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     if (process.argv[3]) await p.screenshot({ path: process.argv[3] });
     a += await insights(0, "Performance") + await insights(0, "Campaign") + await insights(0, "Store");
     const full = await insights(0, "Performance");
-    for (const x of ["AdAndaza", "● Live", "60 days running", "ID 111111111", "Total spend", "₹1.3 L", "Revenue", "Real, from Meta", "Estimated", "Example"]) assert(full.includes(x), x + "\n" + full);
+    for (const x of ["AdLens", "● Live", "60 days running", "ID 111111111", "Total spend", "₹1.3 L", "Revenue", "Real, from Meta", "Estimated", "Example"]) assert(full.includes(x), x + "\n" + full);
     const box = await drawer.boundingBox();
     assert(Math.abs(box.x + box.width - 1280) < 2 && box.height === 720, "drawer sits on the right, full height");
     await insights(0, "Performance"); await drawer.getByText("Change numbers").click();

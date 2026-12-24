@@ -1,4 +1,4 @@
-# AdAndaza (test build)
+# AdLens (test build)
 
 1. Unzip this folder.
 2. Open `chrome://extensions` and turn on **Developer mode**.
