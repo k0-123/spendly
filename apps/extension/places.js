@@ -10,6 +10,14 @@ const Places = (() => {
   const HINDI = { "मुंबई": "Mumbai", "दिल्ली": "Delhi", "जयपुर": "Jaipur", "पुणे": "Pune", "लखनऊ": "Lucknow", "इंदौर": "Indore", "पटना": "Patna", "राजस्थान": "Rajasthan", "दुबई": "Dubai" };
   const WORDS = new RegExp(`(?<![\\p{L}\\p{N}])(${KNOWN.join("|")})(?![\\p{L}\\p{N}])`, "giu");
 
+  const STATE_CITIES = {
+    Rajasthan: "Jaipur|Jodhpur|Udaipur|Kota|Ajmer", Maharashtra: "Mumbai|Navi Mumbai|Pune|Nagpur|Thane|Nashik", Delhi: "New Delhi|Delhi", Karnataka: "Bengaluru|Bangalore|Mysuru|Mysore",
+    Telangana: "Hyderabad", "Tamil Nadu": "Chennai|Coimbatore", "West Bengal": "Kolkata", Gujarat: "Ahmedabad|Surat|Vadodara|Rajkot", "Uttar Pradesh": "Lucknow|Kanpur|Ghaziabad|Agra|Varanasi|Prayagraj|Noida|Greater Noida",
+    "Madhya Pradesh": "Indore|Bhopal|Jabalpur|Gwalior", "Andhra Pradesh": "Visakhapatnam|Vizag|Vijayawada", Bihar: "Patna", Punjab: "Ludhiana|Amritsar|Mohali", Haryana: "Faridabad|Gurugram|Gurgaon", "Jammu and Kashmir": "Srinagar",
+    Jharkhand: "Ranchi", Chhattisgarh: "Raipur", Assam: "Guwahati", Chandigarh: "Chandigarh", Uttarakhand: "Dehradun", Kerala: "Kochi", Odisha: "Bhubaneswar", Goa: "Goa", "Himachal Pradesh": "" };
+  // The Indian states of the named places. A state named directly counts as itself.
+  const statesOf = (places) => [...new Set(places.map((p) => (p in STATE_CITIES ? p : Object.keys(STATE_CITIES).find((s) => STATE_CITIES[s].split("|").includes(p)))).filter(Boolean))];
+
   function find(text) {
     const byLower = new Map(KNOWN.map((k) => [k.toLowerCase(), k]));
     const found = [...text.matchAll(WORDS)].map((m) => byLower.get(m[1].toLowerCase()));
@@ -24,5 +32,5 @@ const Places = (() => {
     return /^[A-Z]{2}$/.test(code ?? "") && !q.has("id") && !/^\s*"?\d{5,}"?\s*$/.test(q.get("q") ?? "") ? code : null;
   }
   const link = (advertiser, code) => `https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=${code}&q=${encodeURIComponent(`"${advertiser}"`)}&search_type=keyword_exact_phrase`;
-  return { COUNTRIES, country, find, filter, link };
+  return { statesOf, COUNTRIES, country, find, filter, link };
 })();

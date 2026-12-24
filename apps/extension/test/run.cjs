@@ -13,7 +13,7 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
   <body><div><div><input placeholder="Search"></div><div class="grid"><div class="box"><div><span>Library ID: 555555555</span></div><div>Started running on Dec 1, 2026</div><a href="https://www.facebook.com/coach/">Demo Coaching</a>
   <div>Kya aap bhi sarkari naukri ka sapna dekh rahe ho? SSC aur Bank exams, Jaipur</div><div>API.WHATSAPP.COM</div><a href="https://l.facebook.com/l.php?u=${encodeURIComponent("https://api.whatsapp.com/send?phone=1")}">WhatsApp</a></div></div>
   <div><a href="https://metastatus.com/ads-transparency">System status</a></div></div>
-  <div id="d" role="dialog"><div id="h"><button>Close details</button></div><div id="s"><div style="display:flex"><span>Library ID: 555555555</span></div><a href="https://metastatus.com/ads-transparency">Status</a><div>Learn more</div>
+  <div id="d" role="dialog"><div id="h"><button>Close details</button></div><div id="s"><div id="pv"><div>Demo Coaching</div><div>Sponsored</div><div><span>Library ID: 555555555</span></div></div><div id="st"><div>Active</div><div style="display:flex"><span>Library ID: 555555555</span></div></div><a href="https://metastatus.com/ads-transparency">Status</a><div>Learn more</div>
   <div>Transparency by location</div><div>EU ad audience</div><div>All location types</div><div>(Include/exclude filter)</div><div>Country</div><div>Included</div><div>Germany</div><div>Country</div><div>Included</div>
   <div>EU ad delivery</div><div>Reach</div><div>74,168</div><div>Germany</div><div>25-34</div><div>Male</div><div>80,000</div><div style="height:900px"></div></div></div></body>`;
 (async () => {
@@ -131,6 +131,7 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
     const spots = await pg.evaluate(() => [Places.find("2 BHK in Navi Mumbai, near PUNE\n📍 Tonk Road, Jaipur"), Places.find("Goat milk soap. Kotak offer"), Places.find("अब जयपुर में"),
       Places.filter("?country=AE&q=%22Glow%22"), Places.filter("?country=ALL"), Places.filter("?country=IN&id=5") ?? Places.filter("?country=AE&q=1234567890123456"),
       Places.find(StorePage.about('<title>Homes in Dubai Marina</title><script>{"addressLocality":"Sharjah"}<\/script>')).places]);
+    assert.deepEqual(await pg.evaluate(() => [Places.statesOf(["Navi Mumbai", "Pune", "Kerala", "Dubai"]), Places.statesOf([])]), [["Maharashtra", "Kerala"], []]);
     assert.deepEqual(spots, [{ places: ["Navi Mumbai", "Pune", "Jaipur"], address: "Tonk Road, Jaipur" }, { places: [], address: null }, { places: ["Jaipur"], address: null }, "AE", null, null, ["Dubai Marina", "Sharjah"]]);
     await pg.addScriptTag({ path: path.join(src, "extract.js") });
     const media = await pg.evaluate(() => {
@@ -175,6 +176,8 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
     // The bar of the card behind the pop-up must not show through its header.
     const covered = await w.evaluate(([x, y]) => document.elementFromPoint(x, y).closest("#h") !== null, [head.x + 200, head.y + 5]);
     assert(covered, "another ad's bar covers Meta's header");
+    await w.waitForTimeout(800); // later page changes must not add another
+    assert.equal(await bar.count(), 1); assert.equal(await w.locator("#pv").getByRole("button").count(), 0, "no bar inside the ad preview");
     await bar.click(); const small = w.locator("#d .panel"); await small.waitFor();
     assert((await small.boundingBox()).height <= 720 * 0.55 + 30);
     if (process.argv[5]) await w.screenshot({ path: process.argv[5] });
@@ -183,14 +186,18 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
     const perf = await tab("Performance"), aud = await tab("Audience"), camp = await tab("Campaign"), shop = await tab("Store"), place = await tab("Location");
     // 74,168 people * 2 views = 1,48,336 views; at EUR 5 per 1,000 = EUR 742
     for (const x of ["Reach in the EU\n74,168\nReal, from Meta", "148,336", "At least 74,168", "€742", "Estimates, not from Meta"]) assert(perf.includes(x), x + "\n" + perf);
-    assert(!perf.includes("₹"), perf);
-    assert(aud.includes("Students") && aud.includes("Government job seekers") && aud.includes("Jaipur"), aud);
+    assert(!perf.includes("₹") && !/€0 to/.test(perf), perf);
+    assert(aud.includes("Students") && aud.includes("Government job seekers") && aud.includes("Jaipur") && aud.includes("Rajasthan (from places named)"), aud);
     assert(camp.includes("Hinglish") && camp.includes("opens WhatsApp"), camp);
     assert(shop.includes("Opens a WhatsApp chat") && !shop.includes("metastatus"), shop);
     assert(place.includes("Germany") && !/filter\)/i.test(place) && place.includes("add up to more"), place);
     await box2.getByRole("tab", { name: "Performance" }).click();
     if (process.argv[6]) await w.screenshot({ path: process.argv[6] });
     await w.close();
+    await ctx.serviceWorkers()[0].evaluate(() => chrome.storage.local.set({ "eu:555555555": { data: { reach: 5000, read: 0, countries: [], ages: [], genders: [], included: [], excluded: [] } } }));
+    const t = await ctx.newPage(); await t.goto("https://www.facebook.com/ads/library/?live=1");
+    await t.evaluate(() => document.getElementById("d").remove());
+    await t.getByRole("button", { name: "Show ad analysis" }).click(); await t.getByText("Under €1 to €").first().waitFor(); await t.close();
     await insights(0, "Store"); await drawer.getByRole("button", { name: "Check website" }).click();
     await drawer.getByText(/couldn't be reached|didn't return/).waitFor(); await p.keyboard.press("Escape"); // shop.example doesn't exist: a clear message, no hang
     await p.evaluate((h) => document.getElementById("grid").insertAdjacentHTML("beforeend", h), card("444444444", "Started running on 5 Dec 2026"));

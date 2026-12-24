@@ -38,6 +38,27 @@ const AdExtract = (() => {
 
   const detailOf = (idEl) => idEl.closest("[role=dialog]");
 
+  // Details name the ad's ID twice: beside its status and inside the preview. Only the first kind gets a bar.
+  function barSpots(root) {
+    const all = idElements(root), groups = new Map();
+    const besideStatus = (e) => {
+      for (let n = e; n && n !== detailOf(e); n = n.parentElement) {
+        if (/Sponsored/.test(n.textContent)) return false;
+        if (/(Active|Inactive)/.test(n.textContent)) return true;
+      }
+      return false;
+    };
+    for (const e of all) {
+      const d = detailOf(e);
+      if (!d) continue;
+      if (!groups.has(d)) groups.set(d, new Map());
+      const byId = groups.get(d), id = [...idsIn(e)][0];
+      if (!byId.has(id) || (!besideStatus(byId.get(id)) && besideStatus(e))) byId.set(id, e);
+    }
+    const use = (e) => !detailOf(e) || groups.get(detailOf(e)).get([...idsIn(e)][0]) === e;
+    return { use: all.filter(use), skip: all.filter((e) => !use(e)) };
+  }
+
   // In "See ad details" the bar goes in the scrolling content, so it can't cover Meta's header.
   function placeInDetail(host, idEl, detail) {
     const scrolls = (el) => /auto|scroll/.test(getComputedStyle(el).overflowY);
@@ -147,5 +168,5 @@ const AdExtract = (() => {
     return read(cardOf(card || idEl));
   }
 
-  return { readFor, detailOf, idElements, cardOf, placeOnTop, read, idsIn };
+  return { barSpots, readFor, detailOf, idElements, cardOf, placeOnTop, read, idsIn };
 })();

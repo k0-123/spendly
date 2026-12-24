@@ -111,7 +111,7 @@
       const show = (v, text) => (v !== null ? text(v) : !ad.days ? "No run dates" : !price ? "Add price" : "Check numbers");
       const rs = (v) => sign + n(v);
       // Sales stack more guesses on top of spend, so their range is wider.
-      const range = (v, text, factor) => (auto && v !== null ? `${text(v / factor)} to ${text(v * factor)}` : "");
+      const range = (v, text, factor) => (auto && v !== null ? `${v / factor < 0.5 ? "Under " + text(1) : text(v / factor)} to ${text(v * factor)}` : "");
       const tile = ([k, v, span]) => { const t = el("div", k, "tile"), own = real !== null && /^(Spend per day|Total spend)$/.test(k), meta = k === "Reach in the EU";
         t.append(el("b", v), el("i", meta ? "Real, from Meta" : own ? "Real, you entered" : k === "CPM" || k === "CTR" ? rateFrom(k.toLowerCase()) : "Estimated", own || meta ? "real" : "est")); if (span) t.append(el("small", span)); return t; };
       const rateFrom = (k) => (k in saved ? "You entered" : k in learned ? "From loaded ads" : "Example");
@@ -180,9 +180,9 @@
       ["Likely goal", chat ? `Messages (opens ${chat})` : found.goal && found.goal + " (from the button)"], ["Stage", found.stage], ["Fatigue", found.fatigue ?? "Not applicable"], ...(found.whyStopped ? [["Why it stopped", found.whyStopped]] : []), ["Format", ad.format],
       ["Offer in ad", found.offers.join(", ")], ["Ad language", found.language], ["Speaks to", found.audience.length && found.audience.join(", ") + " (words in the ad)"],
     ], "Not found in the ad");
-    const ideas = el("dl");
+    const ideas = el("dl"), statesNamed = Places.statesOf(where.places);
     rows(ideas, [
-      ["Who", found.audience.join(", ")], ["Area named", where.places.join(", ")], ["Interests", found.interests.join("; ")], ["States", found.states && found.states + " (from language)"],
+      ["Who", found.audience.join(", ")], ["Area named", where.places.join(", ")], ["Interests", found.interests.join("; ")], ["States", [statesNamed.length && statesNamed.join(", ") + " (from places named)", found.states && found.states + " (from language)"].filter(Boolean).join("; ")],
     ], "No clue in the ad");
     compare.disabled = !ad.advertiser;
     compare.addEventListener("click", () => {
@@ -314,7 +314,7 @@
   }
 
   let timer = null;
-  const scan = () => { timer = null; AdExtract.idElements(document.body).forEach(attach); };
+  const scan = () => { timer = null; const { use, skip } = AdExtract.barSpots(document.body); skip.forEach((e) => { bars.get(e)?.host.remove(); bars.delete(e); }); use.forEach(attach); };
   new MutationObserver(() => { timer ??= setTimeout(scan, 300); }).observe(document.body, { childList: true, subtree: true });
   scan();
 })();
