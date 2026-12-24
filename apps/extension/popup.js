@@ -24,7 +24,7 @@ $("export").addEventListener("click", async () => {
 });
 $("clear").addEventListener("click", async () => {
   if (!confirm("Delete all saved ads?")) return;
-  await chrome.storage.local.remove(Object.keys(await chrome.storage.local.get()).filter((k) => /^(ad|seen):/.test(k)));
+  await chrome.storage.local.remove(Object.keys(await chrome.storage.local.get()).filter((k) => /^(ad|country|eu):/.test(k)));
   render();
 });
 async function renderReal() {

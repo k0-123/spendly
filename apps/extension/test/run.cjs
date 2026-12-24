@@ -120,7 +120,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     assert.deepEqual(ins[3], [2, 1]);
     await pg.addScriptTag({ path: path.join(src, "places.js") });
     const spots = await pg.evaluate(() => [Places.find("2 BHK in Navi Mumbai, near PUNE\n📍 Tonk Road, Jaipur"), Places.find("Goat milk soap. Kotak offer"), Places.find("अब जयपुर में"),
-      Places.filter("?country=AE&q=1"), Places.filter("?country=ALL"), Places.filter("?country=IN&id=5"),
+      Places.filter("?country=AE&q=%22Glow%22"), Places.filter("?country=ALL"), Places.filter("?country=IN&id=5") ?? Places.filter("?country=AE&q=1234567890123456"),
       Places.find(StorePage.about('<title>Homes in Dubai Marina</title><script>{"addressLocality":"Sharjah"}<\/script>')).places]);
     assert.deepEqual(spots, [{ places: ["Navi Mumbai", "Pune", "Jaipur"], address: "Tonk Road, Jaipur" }, { places: [], address: null }, { places: ["Jaipur"], address: null }, "AE", null, null, ["Dubai Marina", "Sharjah"]]);
     await pg.addScriptTag({ path: path.join(src, "extract.js") });
@@ -133,12 +133,31 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await pg.close();
     // Opening the UAE check for ad 1 records UAE for ad 1 alone, and an unfiltered page records nothing.
     assert((await insights(0, "Location")).includes("Choose one country")); await p.keyboard.press("Escape");
-    const v = await ctx.newPage(); await v.goto("https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=AE&q=111111111&search_type=keyword_unordered");
+    await insights(0, "Location");
+    const [v] = await Promise.all([ctx.waitForEvent("page"), drawer.getByRole("link", { name: "United Arab Emirates" }).click()]);
+    const u = new URL(v.url()); assert.deepEqual([u.searchParams.get("country"), u.searchParams.get("q")], ["AE", '"Glow <b>Lab"']);
+    await p.keyboard.press("Escape"); await p.waitForTimeout(800);
+    await p.getByRole("button", { name: "Hide ad analysis" }).first().click(); await p.getByRole("button", { name: "Show ad analysis" }).first().click();
+    await p.getByText("Seen in United Arab Emirates").waitFor(); // recorded by the check tab without another click
     await v.getByRole("button", { name: "Show ad analysis" }).first().click(); await v.getByText("Seen in United Arab Emirates").waitFor();
     await v.getByRole("button", { name: "Full ad insights" }).click(); await v.getByRole("tab", { name: "Location" }).click();
     const loc = await v.locator("dialog[open]").innerText();
     assert(loc.includes("Real, from Meta's country filter") && loc.includes("India") && loc.includes("Mumbai"), loc);
+    await v.keyboard.press("Escape");
+    // EU details opened on the page are read for this ad only.
+    const table = [["Germany", "25-34", "Male", "2,645"], ["Germany", "35-44", "Female", "2,513"], ["France", "65+", "Unknown", "100"]];
+    await v.evaluate((rows) => document.body.insertAdjacentHTML("beforeend", `<div role="dialog"><div><span>Library ID: 111111111</span></div><div>European Union</div><div>EU ad audience</div>
+      <table><tr><td>Location</td><td>Location type</td><td>Included or excluded</td></tr><tr><td>Germany</td><td>Country</td><td>Included</td></tr><tr><td>Paris</td><td>City</td><td>Excluded</td></tr></table>
+      <div>Age</div><div>21-65+ years old</div><div>Gender</div><div>All</div><div>EU ad delivery</div><div>Reach</div><div>74,168</div><div>Location</div><div>Age range</div><div>Gender</div><div>Reach</div>
+      ${rows.map((r) => `<div style="display:flex">${r.map((c) => `<span>${c}</span>`).join("")}</div>`).join("")}</div>`), table);
+    await v.getByRole("button", { name: "Hide ad analysis" }).first().click(); await v.getByRole("button", { name: "Show ad analysis" }).first().click();
+    await v.getByRole("button", { name: "Full ad insights" }).click(); await v.getByRole("tab", { name: "Location" }).click();
+    const euText = await v.locator("dialog[open]").innerText();
+    for (const x of ["74,168", "Germany: 5,158, France: 100", "Paris (City)", "21-65+", "only partly read: 5,258 of 74,168"]) assert(euText.includes(x), x + "\n" + euText);
     if (process.argv[4]) await v.screenshot({ path: process.argv[4] });
+    await v.keyboard.press("Escape"); await v.getByRole("button", { name: "Show ad analysis" }).first().click();
+    await v.getByRole("button", { name: "Full ad insights" }).nth(1).click(); await v.locator("dialog[open]").getByRole("tab", { name: "Location" }).click();
+    assert((await v.locator("dialog[open]").innerText()).includes("Only for ads that ran in the EU"), "another ad must not get these numbers");
     await v.close();
     await insights(0, "Store"); await drawer.getByRole("button", { name: "Check website" }).click();
     await drawer.getByText(/couldn't be reached|didn't return/).waitFor(); await p.keyboard.press("Escape"); // shop.example doesn't exist: a clear message, no hang

@@ -18,11 +18,11 @@ const Places = (() => {
     return { places: [...new Set(found)].slice(0, 6), address };
   }
 
-  // The country chosen in the Ad Library's own filter. A link to a single ad may ignore the filter, so it proves nothing.
+  // The country chosen in the Ad Library's own filter. Searching a Library ID ignores that filter, so it proves nothing.
   function filter(search) {
     const q = new URLSearchParams(search), code = q.get("country");
-    return /^[A-Z]{2}$/.test(code ?? "") && !q.has("id") ? code : null;
+    return /^[A-Z]{2}$/.test(code ?? "") && !q.has("id") && !/^\s*"?\d{5,}"?\s*$/.test(q.get("q") ?? "") ? code : null;
   }
-  const link = (id, code) => `https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=${code}&q=${id}&search_type=keyword_unordered`;
+  const link = (advertiser, code) => `https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=${code}&q=${encodeURIComponent(`"${advertiser}"`)}&search_type=keyword_exact_phrase`;
   return { COUNTRIES, country, find, filter, link };
 })();

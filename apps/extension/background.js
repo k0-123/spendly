@@ -35,6 +35,8 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
 
 // A private build may carry the owner's real results in real-results.json. The public code never includes that file.
 chrome.runtime.onInstalled.addListener(async () => {
+  // Version 0.13.0 could record a wrong country, so its records are dropped.
+  await chrome.storage.local.remove(Object.keys(await chrome.storage.local.get()).filter((k) => k.startsWith("seen:")));
   try {
     const list = await (await fetch(chrome.runtime.getURL("real-results.json"))).json();
     const { realAds = {} } = await chrome.storage.local.get("realAds");

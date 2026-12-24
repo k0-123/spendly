@@ -65,12 +65,15 @@
 
   // Remembers which country filters this ad was seen under, on this computer only.
   async function seenIn(id) {
-    const key = "seen:" + id, seen = await load(key), code = Places.filter(location.search);
+    const key = "country:" + id, seen = await load(key), code = Places.filter(location.search);
     if (code && !seen[code]) { seen[code] = day(Date.now()); await store(seen, key); }
     return seen;
   }
 
-  function panel(ad, saved, realAds, onTotal, seen) {
+  // Ads whose country checks the user opened. Finding one in a filtered search is the answer.
+  const checking = load("checks");
+
+  function panel(ad, saved, realAds, onTotal, seen, eu) {
     const site = { price: null, reviews: null, platform: null, pixel: null, places: null };
     let price = ad.price, priceFrom = price === null ? null : "ad";
     const box = el("div", "", "panel"), head = el("div", "", "head"), pill = el("span", "", "pill");
@@ -228,10 +231,22 @@
     pane("Performance", more, el("p", "Estimates, not Meta's figures. CPM and CTR are the same for every ad until you change them.", "note"), form);
     pane("Audience", el("h3", "Audience ideas to test"), el("p", "Suggestions from the ad's words. Not the targeting this advertiser used, which Meta doesn't publish here.", "note"), ideas);
     const checks = el("div", "", "chips");
-    checks.append(...Places.COUNTRIES.filter((c) => !seen[c]).map((c) => Object.assign(el("a", Places.country(c), "chip"), { href: Places.link(ad.id, c), target: "_blank", rel: "noopener noreferrer" })));
+    if (ad.advertiser) checks.append(...Places.COUNTRIES.filter((c) => !seen[c]).map((c) => {
+      const a = Object.assign(el("a", Places.country(c), "chip"), { href: Places.link(ad.advertiser, c), target: "_blank", rel: "noopener noreferrer" });
+      a.addEventListener("click", () => store({ [ad.id]: Date.now() }, "checks"));
+      return a;
+    }));
+    const euBox = el("div"), people = (list, max) => list.slice(0, max).map(([k, v]) => `${k}: ${v.toLocaleString("en-IN")}`).join(", ");
+    if (eu) {
+      const facts = el("dl"), names = (list) => (list.length > 6 ? `${list.slice(0, 6).join(", ")} and ${list.length - 6} more` : list.join(", "));
+      rows(facts, [["Reach in the EU", eu.reach?.toLocaleString("en-IN")], ["Top countries", people(eu.countries, 5)], ["Ages reached", people(eu.ages, 6)], ["Genders reached", people(eu.genders, 3)],
+        ["Targeted places", names(eu.included)], ["Excluded places", names(eu.excluded)], ["Targeted age", eu.age], ["Targeted gender", eu.gender]], "Not shown");
+      euBox.append(el("span", "Real, from Meta", "real"), facts);
+      if (eu.reach && eu.countries.length && eu.read < eu.reach * 0.9) euBox.append(el("p", `Meta's table was only partly read: ${eu.read.toLocaleString("en-IN")} of ${eu.reach.toLocaleString("en-IN")} people.`, "note"));
+    } else euBox.append(el("p", "Only for ads that ran in the EU. On the ad, click See ad details, open Transparency by location, then open this panel again.", "note"));
     pane("Location", el("h3", "Countries"), el("span", "Real, from Meta's country filter", "real"),
       el("p", countries.length ? countries.map(Places.country).join(", ") : "Choose one country in the Ad Library filter, then open this ad again."),
-      el("p", "Check another country. If the ad appears there, it's added here the next time you open it.", "note"), checks,
+      el("p", "Check another country: this searches the advertiser's name there. Scroll to look for the ad. If it appears, it's added here the next time you open it. If it doesn't, that isn't proof it never ran there.", "note"), checks, el("h3", "EU details"), euBox,
       el("h3", "Places named in the ad"), el("span", "From the ad's text, not its targeting", "est"), named,
       el("p", "Meta doesn't publish the city or area an ad targets.", "note"));
     pane("Campaign", el("span", "Our reading of the ad, not from Meta", "est"), idl, el("p", signText), el("p", "Meta doesn't publish an ad's real budget or bid strategy, so they aren't shown.", "note"), compare, ranking, el("h3", "Ad details"), el("span", "Real, from Meta", "real"), dl);
@@ -272,14 +287,15 @@
       else {
         const [assumptions, realAds] = [await load(), await load("realAds")];
         const ad = AdExtract.read(AdExtract.cardOf(idEl)), seen = await seenIn(ad.id);
+        const euNow = EuDetails.read(ad.id), eu = euNow ?? (await load("eu:" + ad.id)).data ?? null;
+        if (euNow) await store({ data: euNow }, "eu:" + ad.id);
         if (root.querySelector(".panel")) return; // double click
-        root.append(panel(ad, assumptions, realAds, (t) => { total.textContent = t; }, seen));
+        root.append(panel(ad, assumptions, realAds, (t) => { total.textContent = t; }, seen, eu));
       }
       label.data = open ? "Show ad analysis" : "Hide ad analysis";
       button.setAttribute("aria-expanded", String(!open));
     });
-    // The user opened a country check for this ad: finding it here is the answer.
-    if (new URLSearchParams(location.search).get("q") === id) seenIn(id);
+    checking.then((ids) => { if (ids[id]) seenIn(id); });
     AdExtract.placeOnTop(host, idEl);
     bars.set(idEl, { host, id });
   }
