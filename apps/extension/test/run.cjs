@@ -86,6 +86,11 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
       });
       return { none: Scenario.tune([]), one: Scenario.tune(ads(1, () => 8)), many: Scenario.tune(ads(20, () => 4)), noisy: Scenario.tune(ads(20, (i) => (i % 2 ? 9 : 1 / 9))), bad: Scenario.tune([{ days: 0, spend: 5 }]) };
     });
+    const rates = await pg.evaluate(() => {
+      const ads = (n) => Array.from({ length: n }, (_, i) => ({ spend: 50, impressions: 1000, clicks: 5, enquiries: i ? 1 : null }));
+      return [Scenario.rates(ads(4)), Scenario.rates(ads(5)), Scenario.rates(ads(6)), Scenario.rates([{ spend: 5 }])];
+    });
+    assert.deepEqual(rates, [{}, { cpm: 50, ctr: 0.5 }, { cpm: 50, ctr: 0.5, enquiryRate: 20 }, {}]);
     assert.equal(tuned.none.scale, 1); assert.equal(tuned.bad.n, 0);
     assert(tuned.one.scale > 1.5 && tuned.one.scale < 3 && tuned.one.error === null, "one ad only nudges");
     assert(tuned.many.scale > 3 && tuned.many.error < 1.3, JSON.stringify(tuned.many));
@@ -140,10 +145,12 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     m.on("dialog", (d) => d.accept());
     const load = (text) => m.setInputFiles("#real", { name: "r.json", mimeType: "application/json", buffer: Buffer.from(text) });
     await load("{bad"); await m.getByText("no ad results we can read").waitFor();
-    await load(JSON.stringify([...Array.from({ length: 6 }, (_, i) => ({ id: String(900000 + i), days: 10, variants: 1, activeAds: null, spend: 1000 })), { id: "<b>", days: 1, spend: 1 }, null]));
+    await load(JSON.stringify([...Array.from({ length: 6 }, (_, i) => ({ id: String(900000 + i), days: 10, variants: 1, activeAds: null, spend: 1000, impressions: 20000, clicks: 80, enquiries: 8 })), { id: "<b>", days: 1, spend: 1 }, null]));
     await m.getByText("Loaded 6 ads").waitFor(); await m.getByText("Real ad results: 7").waitFor(); // plus the one typed in the panel
     await p.getByRole("button", { name: "Hide ad analysis" }).nth(1).click(); await p.getByRole("button", { name: "Show ad analysis" }).first().click();
     await p.getByText(/Tuned on 7 ads, typically .*x off on similar ads/).first().waitFor();
+    const real = await m.evaluate(async () => (await chrome.storage.local.get("realAds")).realAds["900000"]);
+    assert.deepEqual([real.impressions, real.clicks, real.enquiries], [20000, 80, 8]);
     await m.click("#forget"); await m.getByText("Real ad results: 0").waitFor();
     await m.click("#clear"); await m.getByText("Saved ads: 0").waitFor();
     // Reloading the extension under an open page must not make the click do nothing.

@@ -63,7 +63,6 @@
   }
 
   function panel(ad, saved, realAds, onTotal) {
-    const assumptions = { ...Scenario.EXAMPLES, ...saved };
     const site = { price: null, reviews: null, platform: null, pixel: null };
     let price = ad.price, priceFrom = price === null ? null : "ad";
     const box = el("div", "", "panel"), head = el("div", "", "head"), pill = el("span", "", "pill");
@@ -75,33 +74,38 @@
     const found = Insights.read(ad), leads = found.goal === "Leads";
     const whatsapp = /^https?:\/\/([a-z]+\.)?(wa\.me|whatsapp\.com)\//.test(ad.url ?? "");
     const rows = (dl, items, empty) => dl.replaceChildren(...items.flatMap(([k, v]) => [el("dt", k), el("dd", v || empty)]));
+    const asksContact = whatsapp || leads || found.goal === "Messages";
+    const { enquiryRate, ...learned } = Scenario.rates(Object.values(realAds));
+    if (asksContact && enquiryRate) learned.cvr = enquiryRate;
+    const assumptions = { ...Scenario.EXAMPLES, ...learned, ...saved };
     const draw = () => {
       const real = realAds[ad.id]?.spend ?? null, tuned = Scenario.tune(Object.values(realAds));
       const r = Scenario.calculate(ad, assumptions, price, tuned.scale, real), n = Scenario.indian;
       const auto = real === null && !assumptions.daily;
-      const examples = Object.keys(Scenario.EXAMPLES).some((k) => !(k in saved));
+      const examples = Object.keys(Scenario.EXAMPLES).some((k) => !(k in saved) && !(k in learned));
       for (const p of pills) p.textContent = real !== null ? "Your real spend" : !auto ? "Your daily spend" : !tuned.n ? "Rough guess, can be 10x off"
         : tuned.error ? `Tuned on ${tuned.n} ads, typically ${tuned.error.toFixed(1)}x off on similar ads` : `Tuned on ${tuned.n} of 5 ads needed to test it`;
       note.textContent = (auto ? "Guessed from run time, copies and advertiser size." : real !== null ? "Spend is the figure you entered." : "Calculated from your daily spend.")
-        + (examples ? " CPM, CTR and order rate are example numbers." : "") + " Not Meta's real figures.";
+        + (examples ? " Rates you haven't set or loaded are example numbers." : "")
+        + (Object.keys(learned).some((k) => !(k in saved)) ? " Some rates are typical of your loaded ads." : "") + " Not Meta's real figures.";
       const show = (v, text) => (v !== null ? text(v) : !ad.days ? "No run dates" : !price ? "Add price" : "Check numbers");
       const rs = (v) => "₹" + n(v);
       // Sales stack more guesses on top of spend, so their range is wider.
       const range = (v, text, factor) => (auto && v !== null ? `${text(v / factor)} to ${text(v * factor)}` : "");
       const tile = ([k, v, span]) => { const t = el("div", k, "tile"); t.append(el("b", v)); if (span) t.append(el("small", span)); return t; };
-      const noun = leads ? "leads" : whatsapp ? "enquiries" : "orders";
+      const noun = leads ? "leads" : asksContact ? "enquiries" : "orders";
       onTotal(r.spend === null ? "" : `≈ ${rs(r.spend)}`);
-      sales.replaceChildren(el("span", leads || whatsapp ? `Estimated ${noun}` : "Estimated sales"),
-        el("span", r.orders === null ? show(null) : `${n(r.orders)} ${noun}${leads || whatsapp ? "" : " · " + show(r.revenue, rs)}`));
+      sales.replaceChildren(el("span", asksContact ? `Estimated ${noun}` : "Estimated sales"),
+        el("span", r.orders === null ? show(null) : `${n(r.orders)} ${noun}${asksContact ? "" : " · " + show(r.revenue, rs)}`));
       tiles.replaceChildren(...[
         ["Spend per day", show(r.perDay, rs), range(r.perDay, rs, tuned.factor)], ["Total spend", show(r.spend, rs), range(r.spend, rs, tuned.factor)],
         ["Views", show(r.views, n), range(r.views, n, tuned.factor)],
       ].map(tile));
       more.replaceChildren(...[
-        [leads ? "Leads" : whatsapp ? "Enquiries" : "Orders", show(r.orders, n), range(r.orders, n, tuned.factor * 2)], ["Revenue", show(r.revenue, rs), range(r.revenue, rs, tuned.factor * 2)], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
+        [leads ? "Leads" : asksContact ? "Enquiries" : "Orders", show(r.orders, n), range(r.orders, n, tuned.factor * 2)], ["Revenue", show(r.revenue, rs), range(r.revenue, rs, tuned.factor * 2)], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
         ["Clicks", show(r.clicks, n), range(r.clicks, n, tuned.factor * 1.3)], ["Reach (people)", show(r.reach, n), range(r.reach, n, tuned.factor * 1.3)], ["CPM", show(assumptions.cpm || null, rs)], ["CTR", show(assumptions.ctr || null, (v) => v + "%")],
-        ["Cost per click", show(r.cpc, (v) => "₹" + v.toFixed(2))], [leads ? "Cost per lead" : whatsapp ? "Cost per enquiry" : "Cost per order", show(r.cpa, rs)],
-      ].filter(([k]) => !(whatsapp || leads) || !/^(Revenue|ROAS)$/.test(k)).map(tile));
+        ["Cost per click", show(r.cpc, (v) => "₹" + v.toFixed(2))], [leads ? "Cost per lead" : asksContact ? "Cost per enquiry" : "Cost per order", show(r.cpa, rs)],
+      ].filter(([k]) => !asksContact || !/^(Revenue|ROAS)$/.test(k)).map(tile));
       rows(storeFacts, [["Price", price && `₹${price.toLocaleString("en-IN")}${priceFrom ? " from " + priceFrom : ""}`], ["Reviews", site.reviews?.toLocaleString("en-IN")],
         ["Store type", site.platform], ["Meta Pixel", site.pixel && "Yes"], ["Landing page", ad.url]], "Not found yet");
       chips.replaceChildren(...[
@@ -134,7 +138,7 @@
     Object.assign(teachInput, { type: "number", min: "0", step: "any", value: realAds[ad.id]?.spend ?? "", disabled: !ad.days });
     teachInput.addEventListener("change", async () => {
       const spend = +teachInput.value, latest = await load("realAds");
-      if (spend > 0) latest[ad.id] = { days: ad.days, variants: ad.variants, activeAds: ad.activeAds, spend }; else delete latest[ad.id];
+      if (spend > 0) latest[ad.id] = { ...latest[ad.id], days: ad.days, variants: ad.variants, activeAds: ad.activeAds, spend }; else delete latest[ad.id];
       for (const k of Object.keys(realAds)) delete realAds[k];
       Object.assign(realAds, latest);
       await store(latest, "realAds");

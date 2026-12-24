@@ -40,6 +40,17 @@ const Scenario = (() => {
     return { n, scale: Math.exp(shift(logs)), factor: clamp(Math.exp(quantile(errors, 0.8)), 1.3, 10), error: Math.exp(quantile(errors, 0.5)) };
   }
 
+  // Typical CPM, CTR and enquiries per 100 clicks from real ads. A rate needs 5 ads that report it.
+  function rates(samples) {
+    const typical = (list) => (list.length < 5 ? null : +quantile(list, 0.5).toPrecision(3));
+    const ads = samples.filter((s) => s.impressions > 0 && s.clicks > 0);
+    const found = {
+      cpm: typical(ads.map((s) => s.spend / s.impressions * 1000)), ctr: typical(ads.map((s) => s.clicks / s.impressions * 100)),
+      enquiryRate: typical(ads.filter((s) => s.enquiries > 0).map((s) => s.enquiries / s.clicks * 100)),
+    };
+    return Object.fromEntries(Object.entries(found).filter(([k, v]) => valid(v, k === "cpm" ? 1e5 : 100)));
+  }
+
   // Returns null for any result whose inputs are missing.
   function calculate(ad, a, price, scale = 1, realSpend = null) {
     const { days, variants } = ad;
@@ -62,5 +73,5 @@ const Scenario = (() => {
     if (n >= 99999.5) return trim(n / 1e5) + " L";
     return Math.round(n).toLocaleString("en-IN");
   }
-  return { FIELDS, EXAMPLES, autoPerDay, tune, calculate, indian };
+  return { FIELDS, EXAMPLES, autoPerDay, tune, rates, calculate, indian };
 })();
