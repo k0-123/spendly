@@ -52,7 +52,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     if (process.argv[3]) await p.screenshot({ path: process.argv[3] });
     a += await insights(0, "Performance") + await insights(0, "Campaign") + await insights(0, "Store");
     const full = await insights(0, "Performance");
-    for (const x of ["AdAndaza", "● Live", "60 days running", "ID 111111111", "Total spend", "₹1.3 L", "Revenue"]) assert(full.includes(x), x + "\n" + full);
+    for (const x of ["AdAndaza", "● Live", "60 days running", "ID 111111111", "Total spend", "₹1.3 L", "Revenue", "Real, from Meta", "Estimated", "Example"]) assert(full.includes(x), x + "\n" + full);
     const box = await drawer.boundingBox();
     assert(Math.abs(box.x + box.width - 1280) < 2 && box.height === 720, "drawer sits on the right, full height");
     await insights(0, "Performance"); await drawer.getByText("Change numbers").click();
@@ -142,7 +142,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await insights(0, "Campaign"); await drawer.getByRole("button", { name: /Compare this brand/ }).click();
     await drawer.getByText("111111111 (this ad): 60 days, 3 copies. Likely winner").waitFor();
     await insights(0, "Accuracy"); await drawer.getByLabel(/Real total spend/).fill("600000"); await drawer.getByLabel(/Real total spend/).press("Tab");
-    await drawer.getByText("Your real spend").waitFor(); await p.keyboard.press("Escape");
+    await drawer.getByText("Your real spend").waitFor(); assert.equal(await drawer.getByText("Real, you entered").count(), 2); await p.keyboard.press("Escape");
     assert((await p.locator(".panel").first().innerText()).includes("₹10,000"));
     await p.getByRole("button", { name: "Hide ad analysis" }).nth(1).click(); await p.getByRole("button", { name: "Show ad analysis" }).first().click();
     await p.getByText("Tuned on 1 of 5 ads needed to test it").first().waitFor();

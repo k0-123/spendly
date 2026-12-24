@@ -17,7 +17,7 @@
     .chip { padding: 3px 9px; border: 1px solid #9dbdad; border-radius: 99px; font-size: 12px; }
     .actions a { align-self: center; color: #0b6e4f; } .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; } .plain { background: #fff; color: #0b6e4f; box-shadow: inset 0 0 0 1px #0b6e4f; }
     button:disabled { opacity: .5; cursor: default; } .note:empty { display: none; }
-    .tile { padding: 7px 9px; border-radius: 6px; background: #eef5f1; font-size: 12px; } .tile b { display: block; font-size: 15px; overflow-wrap: anywhere; } .tile small { color: #55655c; font-size: 11px; }
+    .tile { padding: 7px 9px; border-radius: 6px; background: #eef5f1; font-size: 12px; } .tile b { display: block; font-size: 15px; overflow-wrap: anywhere; } .tile i { font-style: normal; font-size: 11px; display: block; } .real { color: #0b6e4f; font-weight: 700; } .est { color: #7a5200; } .tile small { color: #55655c; font-size: 11px; }
     details { margin: 0 0 12px; } summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
     label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
     input { width: 90px; font: inherit; padding: 5px 7px; border: 1px solid #8a9a91; border-radius: 5px; background: #fff; color: #17231d; }
@@ -94,7 +94,9 @@
       const rs = (v) => "₹" + n(v);
       // Sales stack more guesses on top of spend, so their range is wider.
       const range = (v, text, factor) => (auto && v !== null ? `${text(v / factor)} to ${text(v * factor)}` : "");
-      const tile = ([k, v, span]) => { const t = el("div", k, "tile"); t.append(el("b", v)); if (span) t.append(el("small", span)); return t; };
+      const tile = ([k, v, span]) => { const t = el("div", k, "tile"), own = real !== null && /^(Spend per day|Total spend)$/.test(k);
+        t.append(el("b", v), el("i", own ? "Real, you entered" : k === "CPM" || k === "CTR" ? rateFrom(k.toLowerCase()) : "Estimated", own ? "real" : "est")); if (span) t.append(el("small", span)); return t; };
+      const rateFrom = (k) => (k in saved ? "You entered" : k in learned ? "From loaded ads" : "Example");
       const noun = leads ? "leads" : asksContact ? "enquiries" : "orders";
       onTotal(r.spend === null ? "" : `≈ ${rs(r.spend)}`);
       sales.replaceChildren(el("span", asksContact ? `Estimated ${noun}` : "Estimated sales"),
@@ -214,8 +216,8 @@
     });
     pane("Performance", more, el("p", "Estimates, not Meta's figures. CPM and CTR are the same for every ad until you change them.", "note"), form);
     pane("Audience", el("h3", "Audience ideas to test"), el("p", "Suggestions from the ad's words. Not the targeting this advertiser used, which Meta doesn't publish here.", "note"), ideas);
-    pane("Campaign", idl, el("p", signText), el("p", "Meta doesn't publish an ad's real budget or bid strategy, so they aren't shown.", "note"), compare, ranking, el("h3", "Ad details"), dl);
-    pane("Store", storeFacts, check, status);
+    pane("Campaign", el("span", "Our reading of the ad, not from Meta", "est"), idl, el("p", signText), el("p", "Meta doesn't publish an ad's real budget or bid strategy, so they aren't shown.", "note"), compare, ranking, el("h3", "Ad details"), el("span", "Real, from Meta", "real"), dl);
+    pane("Store", el("p", "Price, reviews and store type are real when they come from the ad or website.", "note"), storeFacts, check, status);
     pane("Accuracy", teach);
     select(panes[0].tab);
     const title = el("div", "", "head");
@@ -224,7 +226,7 @@
     facts.append(...[ad.status === "Active" ? "● Live" : ad.status, ad.days && `${ad.days} days running`, `ID ${ad.id}`].filter(Boolean).map((t) => el("span", t, "chip")));
     if (ad.creative) facts.append(Object.assign(el("a", ad.format === "Video" ? "Open video" : "Open image"), { href: ad.creative, target: "_blank", rel: "noopener noreferrer" }));
     drawer.setAttribute("aria-label", "Full ad insights");
-    drawer.append(title, el("h2", ad.advertiser ?? "This ad"), facts, pills[1], summary, tabs, ...panes.map((x) => x.body));
+    drawer.append(title, el("h2", ad.advertiser ?? "This ad"), el("span", "Real, from Meta", "real"), facts, pills[1], summary, tabs, ...panes.map((x) => x.body));
     open.addEventListener("click", () => drawer.showModal());
     close.addEventListener("click", () => drawer.close());
     drawer.addEventListener("click", (e) => { if (e.target === drawer && e.clientX < drawer.getBoundingClientRect().left) drawer.close(); });
