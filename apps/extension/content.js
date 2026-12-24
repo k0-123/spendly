@@ -27,12 +27,13 @@
     dialog { box-sizing: border-box; width: min(480px, 100vw); height: 100dvh; max-height: none; margin: 0 0 0 auto; padding: 20px; border: 0; border-radius: 16px 0 0 16px; background: #fff; color: #17231d; font: 14px/1.5 system-ui, sans-serif; overflow: auto; }
     dialog[open] { animation: slide .2s ease-out; } dialog::backdrop { background: rgb(15 30 23 / .45); }
     @keyframes slide { from { transform: translateX(100%); } } @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
-    dialog h2 { font-size: 18px; margin: 0; overflow-wrap: anywhere; } dialog h3 { font-size: 14px; margin: 16px 0 4px; }
+    dialog h2 { font-size: 20px; margin: 8px 0 8px; overflow-wrap: anywhere; } dialog h3 { font-size: 14px; margin: 16px 0 4px; }
     [role=tablist] { display: flex; flex-wrap: wrap; gap: 4px; margin: 12px 0 16px; padding: 4px; border-radius: 8px; background: #eef5f1; }
     [role=tab] { background: none; color: #17231d; padding: 7px 10px; } [role=tab][aria-selected=true] { background: #0b6e4f; color: #fff; }
     [hidden] { display: none !important; } dialog ol { padding-left: 20px; }
     p { margin: 0 0 10px; } .note { color: #55655c; font-size: 12px; }`;
 
+  const BRAND = "AdAndaza";
   const day = (ms) => (ms === null ? null : new Date(ms).toISOString().slice(0, 10));
   const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? "", className: cls ?? "" });
 
@@ -66,7 +67,7 @@
     const site = { price: null, reviews: null, platform: null, pixel: null };
     let price = ad.price, priceFrom = price === null ? null : "ad";
     const box = el("div", "", "panel"), head = el("div", "", "head"), pill = el("span", "", "pill");
-    const note = el("p", "", "note"), tiles = el("div", "", "tiles"), more = el("div", "", "tiles"), sales = el("div", "", "sales"), chips = el("div", "", "chips");
+    const note = el("p", "", "note"), tiles = el("div", "", "tiles"), more = el("div", "", "tiles"), summary = el("div", "", "tiles"), sales = el("div", "", "sales"), chips = el("div", "", "chips");
     const form = el("details"), storeFacts = el("dl"), pills = [pill, el("span", "", "pill")], status = el("p", "", "note"), actions = el("div", "", "actions");
     status.setAttribute("role", "status");
     head.append(el("strong", "Spend overview"), pill);
@@ -75,16 +76,17 @@
     const whatsapp = /^https?:\/\/([a-z]+\.)?(wa\.me|whatsapp\.com)\//.test(ad.url ?? "");
     const rows = (dl, items, empty) => dl.replaceChildren(...items.flatMap(([k, v]) => [el("dt", k), el("dd", v || empty)]));
     const asksContact = whatsapp || leads || found.goal === "Messages";
-    const { enquiryRate, ...learned } = Scenario.rates(Object.values(realAds));
+    const kind = asksContact ? "contact" : "sales", similar = () => Scenario.alike(Object.values(realAds), kind);
+    const { enquiryRate, ...learned } = Scenario.rates(similar());
     if (asksContact && enquiryRate) learned.cvr = enquiryRate;
     const assumptions = { ...Scenario.EXAMPLES, ...learned, ...saved };
     const draw = () => {
-      const real = realAds[ad.id]?.spend ?? null, tuned = Scenario.tune(Object.values(realAds));
+      const real = realAds[ad.id]?.spend ?? null, tuned = Scenario.tune(similar());
       const r = Scenario.calculate(ad, assumptions, price, tuned.scale, real), n = Scenario.indian;
       const auto = real === null && !assumptions.daily;
       const examples = Object.keys(Scenario.EXAMPLES).some((k) => !(k in saved) && !(k in learned));
       for (const p of pills) p.textContent = real !== null ? "Your real spend" : !auto ? "Your daily spend" : !tuned.n ? "Rough guess, can be 10x off"
-        : tuned.error ? `Tuned on ${tuned.n} ads, typically ${tuned.error.toFixed(1)}x off on similar ads` : `Tuned on ${tuned.n} of 5 ads needed to test it`;
+        : tuned.error ? `Tuned on ${tuned.n} ads, typically ${tuned.error.toFixed(1)}x off on ${asksContact ? "message" : "sales"} ads` : `Tuned on ${tuned.n} of 5 ads needed to test it`;
       note.textContent = (auto ? "Guessed from run time, copies and advertiser size." : real !== null ? "Spend is the figure you entered." : "Calculated from your daily spend.")
         + (examples ? " Rates you haven't set or loaded are example numbers." : "")
         + (Object.keys(learned).some((k) => !(k in saved)) ? " Some rates are typical of your loaded ads." : "") + " Not Meta's real figures.";
@@ -97,7 +99,7 @@
       onTotal(r.spend === null ? "" : `≈ ${rs(r.spend)}`);
       sales.replaceChildren(el("span", asksContact ? `Estimated ${noun}` : "Estimated sales"),
         el("span", r.orders === null ? show(null) : `${n(r.orders)} ${noun}${asksContact ? "" : " · " + show(r.revenue, rs)}`));
-      tiles.replaceChildren(...[
+      for (const box of [tiles, summary]) box.replaceChildren(...[
         ["Spend per day", show(r.perDay, rs), range(r.perDay, rs, tuned.factor)], ["Total spend", show(r.spend, rs), range(r.spend, rs, tuned.factor)],
         ["Views", show(r.views, n), range(r.views, n, tuned.factor)],
       ].map(tile));
@@ -138,7 +140,7 @@
     Object.assign(teachInput, { type: "number", min: "0", step: "any", value: realAds[ad.id]?.spend ?? "", disabled: !ad.days });
     teachInput.addEventListener("change", async () => {
       const spend = +teachInput.value, latest = await load("realAds");
-      if (spend > 0) latest[ad.id] = { ...latest[ad.id], days: ad.days, variants: ad.variants, activeAds: ad.activeAds, spend }; else delete latest[ad.id];
+      if (spend > 0) latest[ad.id] = { ...latest[ad.id], kind, days: ad.days, variants: ad.variants, activeAds: ad.activeAds, spend }; else delete latest[ad.id];
       for (const k of Object.keys(realAds)) delete realAds[k];
       Object.assign(realAds, latest);
       await store(latest, "realAds");
@@ -212,14 +214,17 @@
     });
     pane("Performance", more, el("p", "Estimates, not Meta's figures. CPM and CTR are the same for every ad until you change them.", "note"), form);
     pane("Audience", el("h3", "Audience ideas to test"), el("p", "Suggestions from the ad's words. Not the targeting this advertiser used, which Meta doesn't publish here.", "note"), ideas);
-    pane("Campaign", idl, el("p", signText), compare, ranking, el("h3", "Ad details"), dl);
+    pane("Campaign", idl, el("p", signText), el("p", "Meta doesn't publish an ad's real budget or bid strategy, so they aren't shown.", "note"), compare, ranking, el("h3", "Ad details"), dl);
     pane("Store", storeFacts, check, status);
     pane("Accuracy", teach);
     select(panes[0].tab);
     const title = el("div", "", "head");
-    title.append(el("h2", ad.advertiser ?? "This ad"), close);
+    title.append(el("strong", BRAND), close);
+    const facts = el("div", "", "chips");
+    facts.append(...[ad.status === "Active" ? "● Live" : ad.status, ad.days && `${ad.days} days running`, `ID ${ad.id}`].filter(Boolean).map((t) => el("span", t, "chip")));
+    if (ad.creative) facts.append(Object.assign(el("a", ad.format === "Video" ? "Open video" : "Open image"), { href: ad.creative, target: "_blank", rel: "noopener noreferrer" }));
     drawer.setAttribute("aria-label", "Full ad insights");
-    drawer.append(title, el("p", `ID ${ad.id}${ad.days ? ` · ${ad.days} days running` : ""}`, "note"), pills[1], tabs, ...panes.map((x) => x.body));
+    drawer.append(title, el("h2", ad.advertiser ?? "This ad"), facts, pills[1], summary, tabs, ...panes.map((x) => x.body));
     open.addEventListener("click", () => drawer.showModal());
     close.addEventListener("click", () => drawer.close());
     drawer.addEventListener("click", (e) => { if (e.target === drawer && e.clientX < drawer.getBoundingClientRect().left) drawer.close(); });

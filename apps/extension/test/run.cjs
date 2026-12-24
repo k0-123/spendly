@@ -14,6 +14,8 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
   const manifest = JSON.parse(fs.readFileSync(path.join(ext, "manifest.json")));
   manifest.host_permissions = manifest.optional_host_permissions;
   fs.writeFileSync(path.join(ext, "manifest.json"), JSON.stringify(manifest));
+  const seed = JSON.stringify([{ id: "700001", kind: "contact", days: 5, variants: 1, spend: 100 }]);
+  if (process.env.SEED) fs.writeFileSync(path.join(ext, "real-results.json"), seed); else fs.rmSync(path.join(ext, "real-results.json"), { force: true });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alf-"));
   const ctx = await chromium.launchPersistentContext(dir, { channel: "chromium", viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2,
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
@@ -21,6 +23,12 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await ctx.route("**/*", (r) => r.request().url().startsWith("https://www.facebook.com/")
       ? r.fulfill({ contentType: "text/html", body: page1 }) : r.request().url().startsWith("chrome-extension:") ? r.continue() : r.abort());
     ctx.setDefaultTimeout(8000);
+    if (process.env.SEED) {
+      const w = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
+      await new Promise((r) => setTimeout(r, 1000));
+      assert.equal(await w.evaluate(async () => (await chrome.storage.local.get("realAds")).realAds["700001"].kind), "contact");
+      console.log("Private results load on install"); return;
+    }
     const p = await ctx.newPage();
     const errors = []; p.on("pageerror", (e) => errors.push(e.message));
     await p.goto("https://www.facebook.com/ads/library/?view_all_page_id=1");
@@ -43,6 +51,8 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     let a = await facts(0);
     if (process.argv[3]) await p.screenshot({ path: process.argv[3] });
     a += await insights(0, "Performance") + await insights(0, "Campaign") + await insights(0, "Store");
+    const full = await insights(0, "Performance");
+    for (const x of ["AdAndaza", "● Live", "60 days running", "ID 111111111", "Total spend", "₹1.3 L", "Revenue"]) assert(full.includes(x), x + "\n" + full);
     const box = await drawer.boundingBox();
     assert(Math.abs(box.x + box.width - 1280) < 2 && box.height === 720, "drawer sits on the right, full height");
     await insights(0, "Performance"); await drawer.getByText("Change numbers").click();
@@ -91,6 +101,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
       return [Scenario.rates(ads(4)), Scenario.rates(ads(5)), Scenario.rates(ads(6)), Scenario.rates([{ spend: 5 }])];
     });
     assert.deepEqual(rates, [{}, { cpm: 50, ctr: 0.5 }, { cpm: 50, ctr: 0.5, enquiryRate: 20 }, {}]);
+    assert.equal(await pg.evaluate(() => Scenario.alike([{ kind: "contact" }, { kind: "sales" }, { kind: null }, { kind: "other" }], "sales").length), 2);
     assert.equal(tuned.none.scale, 1); assert.equal(tuned.bad.n, 0);
     assert(tuned.one.scale > 1.5 && tuned.one.scale < 3 && tuned.one.error === null, "one ad only nudges");
     assert(tuned.many.scale > 3 && tuned.many.error < 1.3, JSON.stringify(tuned.many));
@@ -148,7 +159,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await load(JSON.stringify([...Array.from({ length: 6 }, (_, i) => ({ id: String(900000 + i), days: 10, variants: 1, activeAds: null, spend: 1000, impressions: 20000, clicks: 80, enquiries: 8 })), { id: "<b>", days: 1, spend: 1 }, null]));
     await m.getByText("Loaded 6 ads").waitFor(); await m.getByText("Real ad results: 7").waitFor(); // plus the one typed in the panel
     await p.getByRole("button", { name: "Hide ad analysis" }).nth(1).click(); await p.getByRole("button", { name: "Show ad analysis" }).first().click();
-    await p.getByText(/Tuned on 7 ads, typically .*x off on similar ads/).first().waitFor();
+    await p.getByText(/Tuned on 7 ads, typically .*x off on sales ads/).first().waitFor();
     const real = await m.evaluate(async () => (await chrome.storage.local.get("realAds")).realAds["900000"]);
     assert.deepEqual([real.impressions, real.clicks, real.enquiries], [20000, 80, 8]);
     await m.click("#forget"); await m.getByText("Real ad results: 0").waitFor();

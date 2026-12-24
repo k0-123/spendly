@@ -1,4 +1,4 @@
-# Ad Library Facts (test build)
+# AdAndaza (test build)
 
 1. Unzip this folder.
 2. Open `chrome://extensions` and turn on **Developer mode**.
@@ -8,7 +8,7 @@
 
 Shows facts read from the ad card you click. Spend is a **rough guess** from run time, number of copies and advertiser size. The weights are hand-picked and missed by about 5x on a first check of a few small real ads, so don't make money decisions from it. Views, clicks, orders and revenue build on that guess using example rates (₹100 CPM, 1% CTR, 2% orders per click) that you can change.
 
-**Load real results:** the extension's popup accepts a JSON list of `{"id", "days", "variants", "activeAds", "spend"}`, one entry per ad with its lifetime spend. Add `impressions`, `clicks` (link clicks) and `enquiries` to at least 5 ads and typical CPM, CTR and enquiry rates replace the examples. Numbers you type always win. It stays in your browser. *Remove real results* undoes it.
+**Load real results:** the extension's popup accepts a JSON list of `{"id", "days", "variants", "activeAds", "spend"}`, one entry per ad with its lifetime spend. Add `impressions`, `clicks` (link clicks) and `enquiries` to at least 5 ads and typical CPM, CTR and enquiry rates replace the examples. Numbers you type always win. Add `kind` (`contact`, `sales` or `other`) so message ads and sales ads don't tune each other. It stays in your browser. *Remove real results* undoes it.
 
 **Improve accuracy:** open your own ads in the Ad Library and enter their lifetime spend from Ads Manager under *Is this your ad?*. From 5 ads on, the panel shows how far off it typically is, measured on ads it wasn't tuned with. Use ads from several advertisers if you can: tuning on one brand may not suit others.
 

@@ -41,7 +41,7 @@ $("real").addEventListener("change", async () => {
     const ads = JSON.parse(await file.text()).filter((a) => /^\d{5,25}$/.test(a?.id) && num(a.days) && num(a.spend));
     if (!ads.length) throw 0;
     const { realAds = {} } = await chrome.storage.local.get("realAds");
-    for (const a of ads) realAds[a.id] = { days: a.days, variants: num(a.variants), activeAds: num(a.activeAds), spend: a.spend,
+    for (const a of ads) realAds[a.id] = { days: a.days, variants: num(a.variants), activeAds: num(a.activeAds), spend: a.spend, kind: /^(contact|sales|other)$/.test(a.kind) ? a.kind : null,
       impressions: num(a.impressions), clicks: num(a.clicks), enquiries: num(a.enquiries) };
     await chrome.storage.local.set({ realAds });
     $("realStatus").textContent = `Loaded ${ads.length} ads. Reopen the ad panel to use them.`;

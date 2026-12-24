@@ -32,3 +32,13 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   readPage(msg.url).then(reply);
   return true;
 });
+
+// A private build may carry the owner's real results in real-results.json. The public code never includes that file.
+chrome.runtime.onInstalled.addListener(async () => {
+  try {
+    const list = await (await fetch(chrome.runtime.getURL("real-results.json"))).json();
+    const { realAds = {} } = await chrome.storage.local.get("realAds");
+    for (const { id, ...a } of list) realAds[id] = a;
+    await chrome.storage.local.set({ realAds });
+  } catch { /* no private file in this build */ }
+});

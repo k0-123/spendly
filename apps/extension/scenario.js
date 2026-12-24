@@ -40,6 +40,9 @@ const Scenario = (() => {
     return { n, scale: Math.exp(shift(logs)), factor: clamp(Math.exp(quantile(errors, 0.8)), 1.3, 10), error: Math.exp(quantile(errors, 0.5)) };
   }
 
+  // Message and lead ads spend and convert differently from sales ads, so each learns only from its own kind.
+  const alike = (samples, kind) => samples.filter((s) => !s.kind || s.kind === kind);
+
   // Typical CPM, CTR and enquiries per 100 clicks from real ads. A rate needs 5 ads that report it.
   function rates(samples) {
     const typical = (list) => (list.length < 5 ? null : +quantile(list, 0.5).toPrecision(3));
@@ -73,5 +76,5 @@ const Scenario = (() => {
     if (n >= 99999.5) return trim(n / 1e5) + " L";
     return Math.round(n).toLocaleString("en-IN");
   }
-  return { FIELDS, EXAMPLES, autoPerDay, tune, rates, calculate, indian };
+  return { FIELDS, EXAMPLES, autoPerDay, tune, alike, rates, calculate, indian };
 })();
