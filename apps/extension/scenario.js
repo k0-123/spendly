@@ -6,6 +6,8 @@ const Scenario = (() => {
     ["ctr", "CTR: clicks per 100 views (%)", 100],
     ["cvr", "Orders per 100 clicks (%)", 100],
   ];
+  // Round example values so results show at once. Not measured, not benchmarks; the panel says so.
+  const EXAMPLES = { daily: 500, cpm: 100, ctr: 1, cvr: 2 };
   const valid = (v, max) => Number.isFinite(v) && v > 0 && v <= max;
 
   // Returns null for any result whose inputs are missing.
@@ -25,5 +27,5 @@ const Scenario = (() => {
     if (n >= 99999.5) return trim(n / 1e5) + " L";
     return Math.round(n).toLocaleString("en-IN");
   }
-  return { FIELDS, calculate, indian };
+  return { FIELDS, EXAMPLES, calculate, indian };
 })();

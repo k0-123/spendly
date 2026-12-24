@@ -6,7 +6,9 @@
 4. Open https://www.facebook.com/ads/library/ with Facebook set to English, and search for a brand.
 5. Click **Show ad analysis** on an ad. Saved ads are in the extension's popup.
 
-Shows facts read from the ad card you click. Spend, views, orders and revenue are **what-if results from numbers you enter**, not the ad's real data:
+Shows facts read from the ad card you click. Spend, views, orders and revenue are **what-if results from the numbers in the panel**, not the ad's real data:
+
+Until you enter your own, it uses round example numbers (₹500/day, ₹100 CPM, 1% CTR, 2% orders per click). They are not benchmarks.
 
 - total spend = daily spend per ad × ads with this creative × days running
 - views = spend ÷ CPM × 1,000; orders = views × CTR × orders per click; revenue = orders × price

@@ -38,12 +38,25 @@
     }
   }
 
-  function scenario(ad, assumptions) {
+  // After an extension update, storage fails until the page is refreshed. The panel must still open.
+  async function load() {
+    try { return (await chrome.storage.local.get("assumptions")).assumptions ?? {}; } catch { return {}; }
+  }
+  async function store(assumptions) {
+    try { await chrome.storage.local.set({ assumptions }); } catch { /* used for this panel only */ }
+  }
+
+  function scenario(ad, saved) {
+    const assumptions = { ...Scenario.EXAMPLES, ...saved };
+    const note = el("p", "", "note");
     const box = el("div"), tiles = el("div", "", "tiles"), form = el("details");
     let price = ad.price;
     const draw = () => {
+      const examples = Scenario.FIELDS.filter(([k]) => !(k in saved)).length;
+      note.textContent = "What-if result, not this ad's real data. " + (examples
+        ? `Using ${examples} example number${examples > 1 ? "s" : ""}. Replace with yours below.` : "Using your numbers.");
       const r = Scenario.calculate(ad, assumptions, price), n = Scenario.indian;
-      const show = (v, text) => (v === null ? "–" : text(v));
+      const show = (v, text) => (v !== null ? text(v) : !ad.days ? "No run dates" : !price ? "Add price" : "Check numbers");
       tiles.replaceChildren(...[
         ["Spend per day", show(r.perDay, (v) => "₹" + n(v))], ["Total spend", show(r.spend, (v) => "₹" + n(v))],
         ["Views", show(r.views, n)], ["Orders", show(r.orders, n)],
@@ -57,13 +70,17 @@
       label.append(input); form.append(label);
     };
     form.append(el("summary", "Your numbers"));
-    form.open = Scenario.FIELDS.some(([k]) => !assumptions[k]);
+    form.open = !price || Scenario.FIELDS.some(([k]) => !(k in saved));
     for (const [key, name] of Scenario.FIELDS) {
-      field(name, assumptions[key], (v) => { assumptions[key] = v; chrome.storage.local.set({ assumptions }).catch(() => {}); });
+      field(name, assumptions[key], (v) => { 
+        assumptions[key] = v;
+        if (v === null) delete saved[key]; else saved[key] = v;
+        store(saved);
+      });
     }
     field("Product price, this ad (₹)", price, (v) => { price = v; });
     draw();
-    box.append(el("p", "What-if result from your numbers, not this ad's real data.", "note"), tiles, form);
+    box.append(note, tiles, form);
     return box;
   }
 
@@ -100,7 +117,7 @@
       const open = root.querySelector(".panel");
       if (open) open.remove();
       else {
-        const { assumptions = {} } = await chrome.storage.local.get("assumptions");
+        const assumptions = await load();
         if (root.querySelector(".panel")) return; // double click
         root.append(panel(AdExtract.read(AdExtract.cardOf(idEl)), assumptions));
       }

@@ -28,16 +28,16 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     const a = await facts(0);
     for (const s of ["Glow <b>Lab", "2026-08-12", "60", "42", "https://shop.example/serum", "3 of 3"]) assert(a.includes(s), s + "\n" + a);
     assert(!a.includes("fbclid"));
-    assert(a.includes("Total spend\n–"), "no numbers before the user enters any\n" + a);
-    for (const [name, v] of [["Daily spend", 500], ["CPM", 100], ["CTR", 1], ["Orders per", 2], ["Product price", 649]]) await p.getByLabel(name).first().fill(String(v));
+    assert(a.includes("Using 4 example numbers") && a.includes("₹90,000") && a.includes("₹1.17 L"), "results at once, labelled as examples\n" + a);
+    for (const [name, v] of [["Daily spend", 600], ["CPM", 100], ["CTR", 1], ["Orders per", 2], ["Product price", 649]]) await p.getByLabel(name).first().fill(String(v));
     const filled = await p.locator(".panel").first().innerText();
-    // 500*3=1500/day; *60=90,000; /100*1000=9 L views; *1%*2%=180 orders; *649=1,16,820
-    for (const t of ["₹1,500", "₹90,000", "9 L", "180", "₹1.17 L", "1.3x"]) assert(filled.includes(t), t + "\n" + filled);
+    // 600*3=1800/day; *60=1,08,000; /100*1000=10.8 L views; *1%*2%=216 orders; *649=1,40,184
+    for (const t of ["₹1,800", "₹1.08 L", "10.8 L", "216", "₹1.4 L", "1.3x", "Using your numbers"]) assert(filled.includes(t), t + "\n" + filled);
     if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
     await p.getByRole("button", { name: "Save ad" }).click();
     await p.getByRole("button", { name: "Saved" }).waitFor();
     const b = await facts(1);
-    assert(b.includes("2026-12-01") && b.includes("₹500") && b.includes("Revenue\n–"), "numbers remembered; no price, no revenue\n" + b);
+    assert(b.includes("2026-12-01") && b.includes("₹600") && b.includes("Revenue\nAdd price"), "numbers remembered; no price, no revenue\n" + b);
     assert((await facts(2)).includes("Not found on this card"));
     await p.evaluate((h) => document.getElementById("grid").insertAdjacentHTML("beforeend", h), card("444444444", "Started running on 5 Dec 2026"));
     await p.getByRole("button", { name: "Show ad analysis" }).waitFor();
@@ -54,6 +54,14 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     const [dl] = await Promise.all([m.waitForEvent("download"), m.click("#export")]);
     assert(fs.readFileSync(await dl.path(), "utf8").includes('"Glow <b>Lab","111111111","Active","2026-08-12","2026-10-10","60","3","42","649"'));
     m.on("dialog", (d) => d.accept()); await m.click("#clear"); await m.getByText("Saved ads: 0").waitFor();
+    // Reloading the extension under an open page must not make the click do nothing.
+    await m.goto("chrome://extensions");
+    await m.evaluate((x) => new Promise((r) => chrome.developerPrivate.reload(x, { failQuietly: true }, r)), id);
+    await p.waitForTimeout(500);
+    const before = await p.locator(".panel").count();
+    await p.getByRole("button", { name: "Show ad analysis" }).first().click();
+    await p.waitForTimeout(500);
+    assert.equal(await p.locator(".panel").count(), before + 1);
     assert.deepEqual(errors, []);
     console.log("All extension checks passed");
   } finally { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
