@@ -70,6 +70,7 @@ const AdExtract = (() => {
     const start = parseDate((range || started || ["", ""])[1]);
     const end = range ? parseDate(range[2]) : start === null ? null : Math.floor(now / DAY) * DAY;
     const variants = text.match(/(\d+) ads? uses? this creative/i);
+    const price = text.match(/(?:₹|\bRs\.?|\bINR)\s*(\d[\d,]*(?:\.\d+)?)/i);
     const profile = [...card.querySelectorAll('a[href*="facebook.com/"]')]
       .find((a) => a.innerText.trim() && !/\/(l\.php|ads\/)/.test(a.href));
     // "results" equals the advertiser's ad count only when one advertiser's page is open.
@@ -83,6 +84,7 @@ const AdExtract = (() => {
       days: start === null || end === null || end < start ? null : Math.round((end - start) / DAY) + 1,
       variants: variants ? +variants[1] : null,
       activeAds: results ? +results[1].replace(/,/g, "") : null,
+      price: price ? +price[1].replace(/,/g, "") : null,
       url: landingUrl(card),
     };
   }

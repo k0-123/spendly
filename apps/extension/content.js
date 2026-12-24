@@ -10,6 +10,11 @@
     .panel { margin-top: 6px; padding: 12px; border: 1px solid #cfd8d3; border-radius: 8px; background: #fff; color: #17231d; }
     dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
     dt { color: #55655c; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
+    .tile { padding: 8px 10px; border-radius: 6px; background: #eef5f1; } .tile b { display: block; font-size: 17px; }
+    details { margin: 0 0 12px; } summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
+    label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
+    input { width: 90px; font: inherit; padding: 5px 7px; border: 1px solid #8a9a91; border-radius: 5px; background: #fff; color: #17231d; }
     p { margin: 0 0 10px; } .note { color: #55655c; font-size: 12px; }`;
 
   const day = (ms) => (ms === null ? null : new Date(ms).toISOString().slice(0, 10));
@@ -33,7 +38,36 @@
     }
   }
 
-  function panel(ad) {
+  function scenario(ad, assumptions) {
+    const box = el("div"), tiles = el("div", "", "tiles"), form = el("details");
+    let price = ad.price;
+    const draw = () => {
+      const r = Scenario.calculate(ad, assumptions, price), n = Scenario.indian;
+      const show = (v, text) => (v === null ? "–" : text(v));
+      tiles.replaceChildren(...[
+        ["Spend per day", show(r.perDay, (v) => "₹" + n(v))], ["Total spend", show(r.spend, (v) => "₹" + n(v))],
+        ["Views", show(r.views, n)], ["Orders", show(r.orders, n)],
+        ["Revenue", show(r.revenue, (v) => "₹" + n(v))], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
+      ].map(([k, v]) => { const t = el("div", k, "tile"); t.append(el("b", v)); return t; }));
+    };
+    const field = (name, value, onChange) => {
+      const label = el("label", name), input = el("input");
+      Object.assign(input, { type: "number", min: "0", step: "any", value: value ?? "" });
+      input.addEventListener("input", () => { onChange(input.value === "" ? null : +input.value); draw(); });
+      label.append(input); form.append(label);
+    };
+    form.append(el("summary", "Your numbers"));
+    form.open = Scenario.FIELDS.some(([k]) => !assumptions[k]);
+    for (const [key, name] of Scenario.FIELDS) {
+      field(name, assumptions[key], (v) => { assumptions[key] = v; chrome.storage.local.set({ assumptions }).catch(() => {}); });
+    }
+    field("Product price, this ad (₹)", price, (v) => { price = v; });
+    draw();
+    box.append(el("p", "What-if result from your numbers, not this ad's real data.", "note"), tiles, form);
+    return box;
+  }
+
+  function panel(ad, assumptions) {
     const box = el("div", "", "panel"), dl = el("dl");
     const show = (v) => (v === null ? "Not found on this card" : String(v));
     for (const [k, v] of [
@@ -47,7 +81,8 @@
     button.addEventListener("click", () => save(ad, button));
     box.append(dl,
       el("p", s.known ? `Scaling signs: ${s.met.length} of ${s.known}${s.met.length ? " (" + s.met.join(", ") + ")" : ""}` : "Scaling signs: not enough data"),
-      el("p", "Spend estimate: not available. The model hasn't been tested on real ad data yet.", "note"), button);
+      button);
+    box.prepend(scenario(ad, assumptions));
     return box;
   }
 
@@ -56,15 +91,20 @@
     if (old && old.id === id && old.host.isConnected) return;
     old?.host.remove(); // Facebook redrew the card or reused it for another ad
     const host = el("div"), root = host.attachShadow({ mode: "open" });
-    const button = el("button", "Show ad facts", "bar");
+    const button = el("button", "Show ad analysis", "bar");
     button.setAttribute("aria-expanded", "false");
     root.append(el("style", CSS), button);
     // Nothing on the card is read until this click.
-    button.addEventListener("click", (e) => {
+    button.addEventListener("click", async (e) => {
       e.preventDefault(); e.stopPropagation();
       const open = root.querySelector(".panel");
-      if (open) open.remove(); else root.append(panel(AdExtract.read(AdExtract.cardOf(idEl))));
-      button.textContent = open ? "Show ad facts" : "Hide ad facts";
+      if (open) open.remove();
+      else {
+        const { assumptions = {} } = await chrome.storage.local.get("assumptions");
+        if (root.querySelector(".panel")) return; // double click
+        root.append(panel(AdExtract.read(AdExtract.cardOf(idEl)), assumptions));
+      }
+      button.textContent = open ? "Show ad analysis" : "Hide ad analysis";
       button.setAttribute("aria-expanded", String(!open));
     });
     AdExtract.placeOnTop(host, idEl);

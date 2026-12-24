@@ -1,4 +1,4 @@
-const COLUMNS = ["advertiser", "id", "status", "start", "end", "days", "variants", "activeAds", "url", "savedAt"];
+const COLUMNS = ["advertiser", "id", "status", "start", "end", "days", "variants", "activeAds", "price", "url", "savedAt"];
 const $ = (id) => document.getElementById(id);
 // A leading apostrophe stops spreadsheets from running ad text as a formula.
 const cell = (v) => {
