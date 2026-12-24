@@ -1,4 +1,4 @@
-// Rough estimates. The weights below are hand-picked and UNTESTED against real spend.
+// Rough estimates. The weights below are hand-picked; a first check on a few small real ads missed by about 5x.
 // Replace them with trained ones from packages/model before charging anyone for this.
 const Scenario = (() => {
   const FIELDS = [
@@ -28,13 +28,14 @@ const Scenario = (() => {
   };
 
   // Learns one correction from ads whose real spend the user entered. With few ads it moves only part way.
+  // Until 5 ads are known the range is 10x either way: 3x missed most real ads in a first check.
   // From 5 ads on, `error` is measured by predicting each ad from the others.
   function tune(samples) {
     const logs = samples.filter((s) => valid(s.spend, 1e10) && autoPerDay(s)).map((s) => Math.log(s.spend / s.days / autoPerDay(s)));
     const shift = (v) => quantile(v, 0.5) * v.length / (v.length + 2);
     const n = logs.length;
-    if (!n) return { n, scale: 1, factor: 3, error: null };
-    if (n < 5) return { n, scale: Math.exp(shift(logs)), factor: 3, error: null };
+    if (!n) return { n, scale: 1, factor: 10, error: null };
+    if (n < 5) return { n, scale: Math.exp(shift(logs)), factor: 10, error: null };
     const errors = logs.map((v, i) => Math.abs(v - shift(logs.filter((_, j) => j !== i))));
     return { n, scale: Math.exp(shift(logs)), factor: clamp(Math.exp(quantile(errors, 0.8)), 1.3, 10), error: Math.exp(quantile(errors, 0.5)) };
   }

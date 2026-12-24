@@ -7,13 +7,18 @@
   h1 { font-size: 16px; margin: 0 0 8px; }
   ul { margin: 0 0 12px; padding-left: 18px; max-height: 220px; overflow: auto; }
   button { font: 600 13px system-ui; padding: 8px 12px; border-radius: 6px; border: 1px solid #0b6e4f; background: #0b6e4f; color: #fff; cursor: pointer; }
-  #clear { background: #fff; color: #0b6e4f; }
+  #clear, #forget { background: #fff; color: #0b6e4f; }
   button:disabled { opacity: .5; cursor: default; }
 </style>
 <p id="access"><button id="allow">Allow website checks</button><br><small>Lets "Check website" read price and reviews from an ad's landing page. Chrome will ask you to confirm.</small></p>
 <h1 id="count">Saved ads</h1>
 <ul id="list"></ul>
 <button id="export">Export CSV</button> <button id="clear">Delete all</button>
+<h1 id="realCount">Real ad results</h1>
+<p><small>Load your own ads' real spend to tune the estimates. It stays in this browser. If this window closes when you choose a file, <a href="popup.html" target="_blank">open it in a tab</a>.</small></p>
+<p><label>Load real results file <input type="file" id="real" accept=".json"></label></p>
+<p id="realStatus" role="status"></p>
+<button id="forget">Remove real results</button>
 <p><a href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener">Open the Ad Library</a></p>
 <script src="popup.js"></script>
 </html>

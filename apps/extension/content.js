@@ -80,8 +80,8 @@
       const r = Scenario.calculate(ad, assumptions, price, tuned.scale, real), n = Scenario.indian;
       const auto = real === null && !assumptions.daily;
       const examples = Object.keys(Scenario.EXAMPLES).some((k) => !(k in saved));
-      for (const p of pills) p.textContent = real !== null ? "Your real spend" : !auto ? "Your daily spend" : !tuned.n ? "Rough guess, not tested"
-        : tuned.error ? `Tuned on ${tuned.n} ads, typically ${tuned.error.toFixed(1)}x off` : `Tuned on ${tuned.n} of 5 ads needed to test it`;
+      for (const p of pills) p.textContent = real !== null ? "Your real spend" : !auto ? "Your daily spend" : !tuned.n ? "Rough guess, can be 10x off"
+        : tuned.error ? `Tuned on ${tuned.n} ads, typically ${tuned.error.toFixed(1)}x off on similar ads` : `Tuned on ${tuned.n} of 5 ads needed to test it`;
       note.textContent = (auto ? "Guessed from run time, copies and advertiser size." : real !== null ? "Spend is the figure you entered." : "Calculated from your daily spend.")
         + (examples ? " CPM, CTR and order rate are example numbers." : "") + " Not Meta's real figures.";
       const show = (v, text) => (v !== null ? text(v) : !ad.days ? "No run dates" : !price ? "Add price" : "Check numbers");

@@ -6,7 +6,9 @@
 4. Open https://www.facebook.com/ads/library/ with Facebook set to English, and search for a brand.
 5. Click **Show ad analysis** on an ad. Saved ads are in the extension's popup.
 
-Shows facts read from the ad card you click. Spend is a **rough guess** from run time, number of copies and advertiser size. The weights are hand-picked and have not been tested against real ad spend, so don't make money decisions from it. Views, clicks, orders and revenue build on that guess using example rates (₹100 CPM, 1% CTR, 2% orders per click) that you can change.
+Shows facts read from the ad card you click. Spend is a **rough guess** from run time, number of copies and advertiser size. The weights are hand-picked and missed by about 5x on a first check of a few small real ads, so don't make money decisions from it. Views, clicks, orders and revenue build on that guess using example rates (₹100 CPM, 1% CTR, 2% orders per click) that you can change.
+
+**Load real results:** the extension's popup accepts a JSON list of `{"id", "days", "variants", "activeAds", "spend"}`, one entry per ad with its lifetime spend. It stays in your browser. *Remove real results* undoes it.
 
 **Improve accuracy:** open your own ads in the Ad Library and enter their lifetime spend from Ads Manager under *Is this your ad?*. From 5 ads on, the panel shows how far off it typically is, measured on ads it wasn't tuned with. Use ads from several advertisers if you can: tuning on one brand may not suit others.
 

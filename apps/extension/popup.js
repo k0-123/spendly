@@ -27,6 +27,36 @@ $("clear").addEventListener("click", async () => {
   await chrome.storage.local.remove((await saved()).map(([k]) => k));
   render();
 });
+async function renderReal() {
+  const n = Object.keys((await chrome.storage.local.get("realAds")).realAds ?? {}).length;
+  $("realCount").textContent = `Real ad results: ${n}`;
+  $("forget").disabled = !n;
+}
+$("real").addEventListener("change", async () => {
+  const file = $("real").files[0];
+  if (!file) return;
+  try {
+    if (file.size > 1e6) throw 0;
+    const num = (v) => (Number.isFinite(v) && v > 0 && v <= 1e10 ? v : null);
+    const ads = JSON.parse(await file.text()).filter((a) => /^\d{5,25}$/.test(a?.id) && num(a.days) && num(a.spend));
+    if (!ads.length) throw 0;
+    const { realAds = {} } = await chrome.storage.local.get("realAds");
+    for (const a of ads) realAds[a.id] = { days: a.days, variants: num(a.variants), activeAds: num(a.activeAds), spend: a.spend };
+    await chrome.storage.local.set({ realAds });
+    $("realStatus").textContent = `Loaded ${ads.length} ads. Reopen the ad panel to use them.`;
+  } catch {
+    $("realStatus").textContent = "That file has no ad results we can read.";
+  }
+  $("real").value = "";
+  renderReal();
+});
+$("forget").addEventListener("click", async () => {
+  if (!confirm("Remove all real ad results?")) return;
+  await chrome.storage.local.remove("realAds");
+  $("realStatus").textContent = "Removed.";
+  renderReal();
+});
+renderReal();
 const SITES = { origins: ["https://*/*"] };
 const showAccess = async () => { $("access").hidden = await chrome.permissions.contains(SITES); };
 $("allow").addEventListener("click", async () => { await chrome.permissions.request(SITES); showAccess(); });

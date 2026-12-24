@@ -48,7 +48,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await insights(0, "Performance"); await drawer.getByText("Change numbers").click();
     for (const s of ["Glow <b>Lab", "2026-08-12", "60", "42", "https://shop.example/serum", "3 of 3"]) assert(a.includes(s), s + "\n" + a);
     assert(!a.includes("fbclid"));
-    assert(a.includes("Rough guess, not tested") && a.includes("₹2,161") && a.includes("₹720 to ₹6,48") && a.includes("₹1.3 L") && a.includes("6.48 L"), "automatic, labelled, with a range\n" + a);
+    assert(a.includes("Rough guess, can be 10x off") && a.includes("₹2,161") && a.includes("₹216 to ₹21,6") && a.includes("₹1.3 L") && a.includes("6.48 L"), "automatic, labelled, with a range\n" + a);
     if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
     for (const [name, v] of [["Daily spend", 600], ["CPM", 100], ["CTR", 1], ["Orders per", 2], ["Product price", 649]]) await drawer.getByLabel(name).fill(String(v));
     const filled = await drawer.innerText() + await p.locator(".panel").first().innerText();
@@ -137,7 +137,15 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await m.getByText("Saved ads: 1").waitFor();
     const [dl] = await Promise.all([m.waitForEvent("download"), m.click("#export")]);
     assert(fs.readFileSync(await dl.path(), "utf8").includes('"Glow <b>Lab","111111111","Active","2026-08-12","2026-10-10","60","3","42","649","",""'));
-    m.on("dialog", (d) => d.accept()); await m.click("#clear"); await m.getByText("Saved ads: 0").waitFor();
+    m.on("dialog", (d) => d.accept());
+    const load = (text) => m.setInputFiles("#real", { name: "r.json", mimeType: "application/json", buffer: Buffer.from(text) });
+    await load("{bad"); await m.getByText("no ad results we can read").waitFor();
+    await load(JSON.stringify([...Array.from({ length: 6 }, (_, i) => ({ id: String(900000 + i), days: 10, variants: 1, activeAds: null, spend: 1000 })), { id: "<b>", days: 1, spend: 1 }, null]));
+    await m.getByText("Loaded 6 ads").waitFor(); await m.getByText("Real ad results: 7").waitFor(); // plus the one typed in the panel
+    await p.getByRole("button", { name: "Hide ad analysis" }).nth(1).click(); await p.getByRole("button", { name: "Show ad analysis" }).first().click();
+    await p.getByText(/Tuned on 7 ads, typically .*x off on similar ads/).first().waitFor();
+    await m.click("#forget"); await m.getByText("Real ad results: 0").waitFor();
+    await m.click("#clear"); await m.getByText("Saved ads: 0").waitFor();
     // Reloading the extension under an open page must not make the click do nothing.
     await m.goto("chrome://extensions");
     await m.evaluate((x) => new Promise((r) => chrome.developerPrivate.reload(x, { failQuietly: true }, r)), id);
