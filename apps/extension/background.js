@@ -10,7 +10,7 @@ function allowed(raw) {
 
 async function readPage(url) {
   if (!allowed(url)) return { error: "This link can't be checked" };
-  if (!(await chrome.permissions.contains({ origins: ["https://*/*"] }))) return { error: "First click the extension's icon, then \"Allow website checks\"" };
+  if (!(await chrome.permissions.contains({ origins: ["https://*/*"] }))) return { error: "First click the extension's icon, open settings, then \"Allow website checks\"" };
   try {
     const res = await fetch(url, { credentials: "omit", signal: AbortSignal.timeout(12000) });
     if (!res.ok || !allowed(res.url) || !/text\/html/.test(res.headers.get("content-type") ?? "")) return { error: "The website didn't return a readable page" };

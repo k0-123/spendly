@@ -1,0 +1,7 @@
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #17231d; background: #fff; }
+main { max-width: 640px; margin: 0 auto; padding: 24px 20px; }
+h1 { font-size: 22px; margin: 0 0 16px; } h2 { font-size: 16px; margin: 0 0 6px; } p { margin: 0 0 12px; }
+section { padding: 16px 0; border-top: 1px solid #cfd8d3; } ul { max-height: 260px; overflow: auto; padding-left: 20px; } a { color: #0b6e4f; }
+button, .button { display: inline-block; font: 600 14px system-ui, sans-serif; padding: 8px 14px; border: 1px solid #0b6e4f; border-radius: 6px; background: #0b6e4f; color: #fff; cursor: pointer; text-decoration: none; }
+.plain { background: #fff; color: #0b6e4f; } button:disabled { opacity: .5; cursor: default; } :focus-visible { outline: 3px solid #f5a623; }
+.popup { width: 260px; } .popup main { padding: 16px; }

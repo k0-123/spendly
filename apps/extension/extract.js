@@ -132,6 +132,25 @@ const AdExtract = (() => {
     return image ? image.src : null;
   }
 
+  // "₹1K - ₹1.5K", "<₹100" or ">₹10L" as [low, high]. An open end is null.
+  function band(text) {
+    const unit = { k: 1e3, m: 1e6, b: 1e9, l: 1e5, lakh: 1e5, cr: 1e7 };
+    const parts = [...(text ?? "").matchAll(/([<>≤≥])?\s*[^\d<>≤≥]{0,4}?(\d[\d,]*(?:\.\d+)?)\s*(lakh|cr|k|m|b|l)?\b/gi)]
+      .map((x) => [x[1], +x[2].replace(/,/g, "") * (unit[(x[3] ?? "").toLowerCase()] ?? 1)]);
+    if (!parts.length) return null;
+    const [[mark, a], b] = parts;
+    if (/[<≤]/.test(mark ?? "")) return [0, a];
+    if (/[>≥]/.test(mark ?? "")) return [a, null];
+    return b && b[1] >= a ? [a, b[1]] : null;
+  }
+
+  // Meta prints real spend and views, as ranges, on political and social-issue ads only.
+  function published(text) {
+    const spend = text.match(/Amount spent(?:\s*\(([A-Z]{3})\))?\s*:?\s*([^\n]+)/), views = text.match(/\bImpressions\s*:?\s*([^\n]+)/);
+    const range = band(spend?.[2]);
+    return range ? { spend: range, views: band(views?.[1]), currency: spend[1] ?? null } : null;
+  }
+
   function read(card, now = Date.now()) {
     const text = card.innerText, url = landingUrl(card);
     const range = text.match(new RegExp(`(${DATE})\\s*[-–]\\s*(${DATE})`));
@@ -157,6 +176,7 @@ const AdExtract = (() => {
       url, channel: channel(url, text),
       creative: creativeUrl(card),
       format: card.querySelector("video") ? "Video" : creativeUrl(card) ? "Image" : null,
+      published: published(text),
       text,
     };
   }
@@ -168,5 +188,5 @@ const AdExtract = (() => {
     return read(cardOf(card || idEl));
   }
 
-  return { barSpots, readFor, detailOf, idElements, cardOf, placeOnTop, read, idsIn };
+  return { published, barSpots, readFor, detailOf, idElements, cardOf, placeOnTop, read, idsIn };
 })();

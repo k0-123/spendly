@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "AdLens (test build)",
-  "version": "0.15.1",
+  "name": "AdLens",
+  "version": "0.16.0",
   "description": "Estimated spend, views and results for an ad you click in the Meta Ad Library. Not affiliated with Meta.",
   "permissions": [
     "storage"
   ],
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": "icons/48.png"
   },
   "content_scripts": [
     {
@@ -31,5 +32,12 @@
   ],
   "background": {
     "service_worker": "background.js"
-  }
+  },
+  "icons": {
+    "16": "icons/16.png",
+    "48": "icons/48.png",
+    "128": "icons/128.png"
+  },
+  "minimum_chrome_version": "116",
+  "options_page": "settings.html"
 }

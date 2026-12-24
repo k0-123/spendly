@@ -39,7 +39,7 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
       console.log("Private results load on install"); return;
     }
     const p = await ctx.newPage();
-    const errors = []; p.on("pageerror", (e) => errors.push(e.message));
+    const errors = []; p.on("pageerror", (e) => errors.push(e.message)); p.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
     await p.goto("https://www.facebook.com/ads/library/?view_all_page_id=1");
     const buttons = p.getByRole("button", { name: "Show ad analysis" });
     await buttons.nth(2).waitFor();
@@ -139,6 +139,13 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
       const v = (h) => AdExtract.read(make("Library ID: 123456" + h));
       return [v('<video src="https://cdn.example/a.mp4"></video>').creative, v('<video src="blob:https://x/1"></video>').creative, v('<a href="https://wa.me/911234567890">Chat</a>').url];
     });
+    const pol = await pg.evaluate(() => ["Amount spent (INR): ₹1K - ₹1.5K\nImpressions: 45K - 50K", "Amount spent (INR)\n<₹100\nImpressions\n<1K", "Amount spent (USD): >$1M\nImpressions: >1M", "Impressions matter. Amount spent wisely"].map(AdExtract.published));
+    assert.deepEqual(pol, [{ spend: [1000, 1500], views: [45000, 50000], currency: "INR" }, { spend: [0, 100], views: [0, 1000], currency: "INR" }, { spend: [1e6, null], views: [1e6, null], currency: "USD" }, null]);
+    const ms = await pg.evaluate(() => {
+      document.body.innerHTML = Array.from({ length: 600 }, (_, i) => `<div><div><span>Library ID: ${900000 + i}</span></div>${"<p>Some ad text here</p>".repeat(20)}</div>`).join("");
+      const t = performance.now(), n = AdExtract.barSpots(document.body).use.length; return n === 600 ? performance.now() - t : -1;
+    });
+    assert(ms >= 0 && ms < 300, "finding 600 ads took " + ms); console.log(`Finding 600 ads: ${ms.toFixed(0)} ms`);
     assert.deepEqual(media, ["https://cdn.example/a.mp4", null, "https://wa.me/911234567890"]);
     await pg.close();
     // Opening the UAE check for ad 1 records UAE for ad 1 alone, and an unfiltered page records nothing.
@@ -220,10 +227,19 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
     assert((await p.locator(".panel").first().innerText()).includes("₹10,000"));
     await p.getByRole("button", { name: "Hide ad analysis" }).nth(1).click(); await p.getByRole("button", { name: "Show ad analysis" }).first().click();
     await p.getByText("Tuned on 1 of 5 ads needed to test it").first().waitFor();
+    // A political ad shows Meta's range as real. An unreadable layout gives a message, not a dead button.
+    const q = await ctx.newPage(); await q.goto("https://www.facebook.com/ads/library/?q=x");
+    await q.evaluate((h) => { document.getElementById("grid").innerHTML = h; }, card("666666666", "Started running on Dec 1, 2026", "<div>Amount spent (INR): ₹1K - ₹1.5K</div><div>Impressions: 45K - 50K</div>") + card("777777777", "Lief seit 1. Dezember 2026"));
+    await q.getByRole("button", { name: "Show ad analysis" }).nth(1).waitFor(); await q.waitForTimeout(700);
+    await q.getByRole("button", { name: "Show ad analysis" }).first().click();
+    const pol2 = await q.locator(".panel").innerText();
+    for (const x of ["Real range from Meta", "₹1,000 to ₹1,500\nReal, from Meta", "45,000 to 50,000\nReal, from Meta"]) assert(pol2.includes(x), x + "\n" + pol2);
+    await q.getByRole("button", { name: "Show ad analysis" }).first().click(); await q.getByText("dates couldn't be read").waitFor();
+    await q.close();
     const m = await ctx.newPage();
     await m.goto("chrome://extensions");
     const id = await m.evaluate(() => new Promise((r) => chrome.developerPrivate.getExtensionsInfo({}, (x) => r(x[0].id))));
-    await m.goto(`chrome-extension://${id}/popup.html`);
+    await m.goto(`chrome-extension://${id}/settings.html`);
     await m.getByText("Saved ads: 1").waitFor();
     const [dl] = await Promise.all([m.waitForEvent("download"), m.click("#export")]);
     assert(fs.readFileSync(await dl.path(), "utf8").includes('"Glow <b>Lab","111111111","Active","2026-08-12","2026-10-10","60","3","42","649","",""'));
@@ -238,6 +254,9 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
     assert.deepEqual([real.impressions, real.clicks, real.enquiries], [20000, 80, 8]);
     await m.click("#forget"); await m.getByText("Real ad results: 0").waitFor();
     await m.click("#clear"); await m.getByText("Saved ads: 0").waitFor();
+    if (process.argv[7]) await m.screenshot({ path: process.argv[7], fullPage: true });
+    await m.click("#wipe"); await m.getByText("Everything was deleted.").waitFor();
+    assert.deepEqual(await m.evaluate(() => chrome.storage.local.get()), {});
     // Reloading the extension under an open page must not make the click do nothing.
     await m.goto("chrome://extensions");
     await m.evaluate((x) => new Promise((r) => chrome.developerPrivate.reload(x, { failQuietly: true }, r)), id);

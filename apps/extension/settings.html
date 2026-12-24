@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Settings</title>
+<link rel="stylesheet" href="page.css">
+<main>
+<h1><span id="brand"></span> settings</h1>
+<section><h2 id="count">Saved ads</h2><ul id="list"></ul>
+<button id="export">Export CSV</button> <button id="clear" class="plain">Delete all</button></section>
+<section id="access"><h2>Website checks</h2>
+<p>Lets "Check website" read the price and reviews on an ad's landing page. It runs only when you click it. Chrome will ask you to confirm.</p>
+<button id="allow">Allow website checks</button></section>
+<section id="accessOn" hidden><h2>Website checks are on</h2><button id="deny" class="plain">Turn off</button></section>
+<section><h2 id="realCount">Real ad results</h2>
+<p>Load your own ads' real spend to tune the estimates. It stays in this browser.</p>
+<p><label>Load real results file <input type="file" id="real" accept=".json"></label></p>
+<button id="forget" class="plain">Remove real results</button></section>
+<section><h2>Your numbers</h2><p>Go back to the example CPM, CTR and other rates.</p><button id="reset" class="plain">Reset numbers</button></section>
+<section><h2>All data</h2><p>Deletes saved ads, real results, your numbers and countries seen from this browser.</p><button id="wipe" class="plain">Delete everything</button></section>
+<p id="realStatus" role="status"></p>
+<p><a href="privacy.html">Privacy policy</a> · Version <span id="version"></span> · Not affiliated with Meta. Spend is an estimate unless it says "Real".</p>
+</main>
+<script src="settings.js"></script>
+</html>

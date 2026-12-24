@@ -11,3 +11,7 @@ glowlab,Serum video 1,beauty,2026-08-12,2026-10-10,3,42
 ```
 
 `advertiser` matches the export's file name. For an ad still running, set `end_date` to the export date.
+
+## Political ads
+
+Meta publishes spend and view ranges for political and social-issue ads through its official Ad Library API. With a token in `META_AD_LIBRARY_TOKEN`, run `python political.py fetch IN`, then `python political.py test IN`. Check Meta's API terms before using the results in a paid product.

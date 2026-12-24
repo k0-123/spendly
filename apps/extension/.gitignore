@@ -1,1 +1,3 @@
 real-results.json
+dist/
+__pycache__/
