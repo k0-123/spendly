@@ -75,6 +75,16 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     assert(tuned.one.scale > 1.5 && tuned.one.scale < 3 && tuned.one.error === null, "one ad only nudges");
     assert(tuned.many.scale > 3 && tuned.many.error < 1.3, JSON.stringify(tuned.many));
     assert(tuned.noisy.error > 5 && tuned.noisy.factor > 5, "unpredictable ads must report a large error");
+    await pg.addScriptTag({ path: path.join(src, "insights.js") });
+    const ins = await pg.evaluate(() => [
+      Insights.read({ status: "Active", days: 40, variants: 1, text: "Serum for women\nFlat 50% off, free shipping\nShop now" }),
+      Insights.read({ status: "Inactive", days: 3, variants: 1, text: "यह सीरम आपकी त्वचा के लिए है\nSign up" }),
+      Insights.read({ status: null, days: null, variants: null, text: "" }),
+      Insights.rank([{ id: 1, days: 5 }, { id: 2, days: 40, variants: 3 }, { id: 3, days: null }]).map((a) => a.id)]);
+    assert.deepEqual([ins[0].goal, ins[0].offers, ins[0].audience, ins[0].language], ["Sales", ["Flat 50% off", "free shipping"], ["Women"], "English or Roman script"]);
+    assert(ins[0].stage.startsWith("Likely scaling") && ins[1].stage.startsWith("Stopped after 3") && ins[1].goal === "Leads" && ins[1].language === "Hindi or Marathi");
+    assert.deepEqual(ins[2], { goal: null, stage: null, offers: [], language: null, audience: [] });
+    assert.deepEqual(ins[3], [2, 1]);
     await pg.addScriptTag({ path: path.join(src, "extract.js") });
     const media = await pg.evaluate(() => {
       const make = (h) => Object.assign(document.createElement("div"), { innerHTML: h });
@@ -96,6 +106,10 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await p.getByRole("button", { name: "Show ad analysis" }).first().click();
     await p.getByText("Change numbers").first().click();
     await p.getByLabel(/blank = automatic/).first().fill("");
+    await p.getByText("Full ad insights").first().click();
+    await p.getByRole("button", { name: /Compare this brand/ }).first().click();
+    await p.getByText("111111111 (this ad): 60 days, 3 copies. Likely winner").waitFor();
+    if (process.argv[3]) await p.locator(".panel").first().screenshot({ path: process.argv[3] });
     await p.getByText("Is this your ad?").first().click();
     await p.getByLabel(/Real total spend/).first().fill("600000"); await p.getByLabel(/Real total spend/).first().press("Tab");
     await p.getByText("Your real spend").waitFor();

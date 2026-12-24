@@ -97,6 +97,8 @@ const AdExtract = (() => {
       price: price ? +price[1].replace(/,/g, "") : null,
       url: landingUrl(card),
       creative: creativeUrl(card),
+      format: card.querySelector("video") ? "Video" : creativeUrl(card) ? "Image" : null,
+      text,
     };
   }
 

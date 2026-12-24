@@ -10,6 +10,8 @@ Shows facts read from the ad card you click. Spend is a **rough guess** from run
 
 **Improve accuracy:** open your own ads in the Ad Library and enter their lifetime spend from Ads Manager under *Is this your ad?*. From 5 ads on, the panel shows how far off it typically is, measured on ads it wasn't tuned with. Use ads from several advertisers if you can: tuning on one brand may not suit others.
 
+**Full ad insights** lists clues from the ad itself: likely goal, stage, offer, language and who it speaks to. **Compare** ranks the brand's ads loaded on the page by run time and copies.
+
 **Check website** opens the ad's landing page in the background, only when clicked, to read published price, reviews and store type. Turn it on once: extension icon → **Allow website checks**.
 
 Saved ads and your numbers stay in your browser.

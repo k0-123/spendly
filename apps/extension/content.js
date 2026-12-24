@@ -35,7 +35,7 @@
     return { met: checks.filter(([v, min]) => v >= min).map((c) => c[2]), known: checks.length };
   }
 
-  async function save(ad, button) {
+  async function save({ text, ...ad }, button) {
     try {
       await chrome.storage.local.set({ ["ad:" + ad.id]: { ...ad, start: day(ad.start), end: day(ad.end), savedAt: new Date().toISOString() } });
       button.textContent = "Saved";
@@ -62,6 +62,7 @@
     status.setAttribute("role", "status");
     head.append(el("strong", "Spend overview"), pill);
 
+    const found = Insights.read(ad), leads = found.goal === "Leads";
     const whatsapp = /^https?:\/\/([a-z]+\.)?(wa\.me|whatsapp\.com)\//.test(ad.url ?? "");
     const draw = () => {
       const real = realAds[ad.id]?.spend ?? null, tuned = Scenario.tune(Object.values(realAds));
@@ -79,9 +80,9 @@
       tiles.replaceChildren(...[
         ["Spend per day", show(r.perDay, rs), range(r.perDay, rs, tuned.factor)], ["Total spend", show(r.spend, rs), range(r.spend, rs, tuned.factor)],
         ["Views", show(r.views, n), range(r.views, n, tuned.factor)],
-        [whatsapp ? "Enquiries" : "Orders", show(r.orders, n), range(r.orders, n, tuned.factor * 2)], ["Revenue", show(r.revenue, rs), range(r.revenue, rs, tuned.factor * 2)], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
-        ["Clicks", show(r.clicks, n), range(r.clicks, n, tuned.factor * 1.3)], ["Cost per click", show(r.cpc, (v) => "₹" + v.toFixed(2))], [whatsapp ? "Cost per enquiry" : "Cost per order", show(r.cpa, rs)],
-      ].filter(([k]) => !whatsapp || !/^(Revenue|ROAS)$/.test(k)).map(([k, v, span]) => { const t = el("div", k, "tile"); t.append(el("b", v)); if (span) t.append(el("small", span)); return t; }));
+        [leads ? "Leads" : whatsapp ? "Enquiries" : "Orders", show(r.orders, n), range(r.orders, n, tuned.factor * 2)], ["Revenue", show(r.revenue, rs), range(r.revenue, rs, tuned.factor * 2)], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
+        ["Clicks", show(r.clicks, n), range(r.clicks, n, tuned.factor * 1.3)], ["Cost per click", show(r.cpc, (v) => "₹" + v.toFixed(2))], [leads ? "Cost per lead" : whatsapp ? "Cost per enquiry" : "Cost per order", show(r.cpa, rs)],
+      ].filter(([k]) => !(whatsapp || leads) || !/^(Revenue|ROAS)$/.test(k)).map(([k, v, span]) => { const t = el("div", k, "tile"); t.append(el("b", v)); if (span) t.append(el("small", span)); return t; }));
       chips.replaceChildren(...[
         ad.days && `${ad.days} days running`, ad.variants && `${ad.variants} ads with this creative`,
         ad.activeAds && `${ad.activeAds.toLocaleString("en-IN")} ads by this advertiser`,
@@ -122,6 +123,22 @@
     teach.append(el("summary", "Is this your ad? Improve accuracy"),
       el("p", "Enter its lifetime spend from Ads Manager. It tunes the estimates for all other ads and stays in your browser.", "note"), teachLabel);
 
+    const insights = el("details"), idl = el("dl"), compare = el("button", "Compare this brand's ads on this page", "plain"), ranking = el("ol");
+    for (const [k, v] of [
+      ["Likely goal", found.goal && found.goal + " (from the button)"], ["Stage", found.stage], ["Format", ad.format],
+      ["Offer in ad", found.offers.join(", ")], ["Ad language", found.language], ["Speaks to", found.audience.length && found.audience.join(", ") + " (words in the ad)"],
+    ]) idl.append(el("dt", k), el("dd", v || "Not found in the ad"));
+    compare.disabled = !ad.advertiser;
+    compare.addEventListener("click", () => {
+      const ads = Insights.rank(AdExtract.idElements(document.body).map((e) => AdExtract.read(AdExtract.cardOf(e)))
+        .filter((a, i, all) => a.advertiser === ad.advertiser && all.findIndex((b) => b.id === a.id) === i));
+      ranking.replaceChildren(...ads.slice(0, 5).map((a, i) =>
+        el("li", `${a.id}${a.id === ad.id ? " (this ad)" : ""}: ${a.days} days, ${a.variants ?? 1} ${a.variants > 1 ? "copies" : "copy"}${i === 0 && ads.length > 1 ? ". Likely winner" : ""}`)));
+      if (!ads.length) ranking.replaceChildren(el("li", "No ads with readable dates"));
+    });
+    insights.append(el("summary", "Full ad insights"), idl, compare, ranking,
+      el("p", "Clues from the ad itself. Meta doesn't show its targeting, budget or video watch rates here.", "note"));
+
     const dl = el("dl"), known = (v) => (v === null ? "Not found on this card" : String(v)), s = signs(ad);
     for (const [k, v] of [
       ["Advertiser", known(ad.advertiser)], ["Status", known(ad.status)], ["Started", known(day(ad.start))],
@@ -152,7 +169,7 @@
     draw();
     box.append(head, note, tiles, chips,
       el("p", s.known ? `Scaling signs: ${s.met.length} of ${s.known}${s.met.length ? " (" + s.met.join(", ") + ")" : ""}` : "Scaling signs: not enough data"),
-      actions, status, teach, form, details);
+      actions, status, insights, teach, form, details);
     return box;
   }
 
