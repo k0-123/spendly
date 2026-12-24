@@ -20,17 +20,43 @@ const AdExtract = (() => {
     return found;
   }
 
+  const META = /(^|\.)(facebook|instagram|fb|meta|metastatus|messenger|whatsapp|threads|oculus)\.(com|me|net)$/;
+  const CHATS = [["WhatsApp", /^(wa\.me|(api|web|chat)\.whatsapp\.com)\//], ["Messenger", /^(m\.me|(www\.)?messenger\.com\/t)\//], ["Instagram DM", /^(ig\.me\/m|(www\.)?instagram\.com\/direct)\//]];
+  const chatOf = (url) => CHATS.find(([, re]) => re.test(url.replace(/^https?:\/\//, "")))?.[0] ?? null;
+  // The page's own search box, menus and footer are never part of an ad, even when only one ad is listed.
+  const pageParts = (el) => el.querySelector('input,nav,header,footer,[role=navigation],[role=banner],[role=contentinfo],a[href*="metastatus.com"]');
+
   // The card is the largest ancestor that still holds exactly one Library ID.
   function cardOf(el) {
     let card = el;
-    while (card.parentElement && !card.parentElement.matches("body,main,[role=main]") && idsIn(card.parentElement).size === 1) {
+    while (card.parentElement && !card.parentElement.matches("body,main,[role=main]") && idsIn(card.parentElement).size === 1
+      && !card.matches("[role=dialog]") && !pageParts(card.parentElement)) {
       card = card.parentElement;
     }
     return card;
   }
 
-  // Where the bar goes: just above the card's rounded white box, or first inside the card.
+  const detailOf = (idEl) => idEl.closest("[role=dialog]");
+
+  // In "See ad details" the bar goes in the scrolling content, so it can't cover Meta's header.
+  function placeInDetail(host, idEl, detail) {
+    const scrolls = (el) => /auto|scroll/.test(getComputedStyle(el).overflowY);
+    let scroller = idEl;
+    while (scroller !== detail && !scrolls(scroller)) scroller = scroller.parentElement;
+    if (!scrolls(scroller)) {
+      const inner = [...detail.querySelectorAll("div")].find(scrolls);
+      if (inner) return inner.prepend(host);
+    }
+    let line = idEl;
+    const inRow = (css) => css.display.startsWith("inline") || (css.display.includes("flex") && css.flexDirection.startsWith("row"));
+    while (line.parentElement !== detail && line.parentElement !== scroller && inRow(getComputedStyle(line.parentElement))) line = line.parentElement;
+    line.before(host);
+  }
+
+  // Where the bar goes on a card: just above the card's rounded white box, or first inside the card.
   function placeOnTop(host, idEl) {
+    const detail = detailOf(idEl);
+    if (detail) return placeInDetail(host, idEl, detail);
     const card = cardOf(idEl);
     let box = null;
     for (let el = idEl.parentElement; el && card.contains(el); el = el.parentElement) {
@@ -49,17 +75,29 @@ const AdExtract = (() => {
     return month < 0 || !day || !year ? null : Date.UTC(+year[0], month, +day[0]);
   }
 
+  // The website the ad opens, else its chat link. Meta's own links (help, status, profile) are skipped.
   function landingUrl(card) {
+    let chat = null;
     for (const a of card.querySelectorAll("a[href]")) {
       let url;
       try { url = new URL(a.href); } catch { continue; }
       if (/(^|\.)facebook\.com$/.test(url.hostname) && url.pathname === "/l.php") {
         try { url = new URL(url.searchParams.get("u")); } catch { continue; }
       }
-      if (/^https?:$/.test(url.protocol) && !/(^|\.)(facebook|instagram|fb|meta)\.(com|me)$/.test(url.hostname)) {
-        return url.origin + url.pathname;
-      }
+      if (!/^https?:$/.test(url.protocol)) continue;
+      const link = url.origin + url.pathname;
+      if (chatOf(link)) chat ??= link;
+      else if (!META.test(url.hostname)) return link;
     }
+    return chat;
+  }
+
+  // The chat app the ad opens, from its link, or from a button or address line when there is no website link.
+  function channel(url, text) {
+    if (url) return chatOf(url);
+    if (/^\s*((send |chat on |open )?whatsapp( message)?|api\.whatsapp\.com|wa\.me)\s*$/im.test(text)) return "WhatsApp";
+    if (/^\s*((send |chat (on|in) )?messenger( message)?|m\.me|messenger\.com)\s*$/im.test(text)) return "Messenger";
+    if (/^\s*(send instagram message|instagram direct|ig\.me)\s*$/im.test(text)) return "Instagram DM";
     return null;
   }
 
@@ -74,7 +112,7 @@ const AdExtract = (() => {
   }
 
   function read(card, now = Date.now()) {
-    const text = card.innerText;
+    const text = card.innerText, url = landingUrl(card);
     const range = text.match(new RegExp(`(${DATE})\\s*[-–]\\s*(${DATE})`));
     const started = text.match(new RegExp(`Started running on (${DATE})`));
     const start = parseDate((range || started || ["", ""])[1]);
@@ -95,12 +133,19 @@ const AdExtract = (() => {
       variants: variants ? +variants[1] : null,
       activeAds: results ? +results[1].replace(/,/g, "") : null,
       price: price ? +price[1].replace(/,/g, "") : null,
-      url: landingUrl(card),
+      url, channel: channel(url, text),
       creative: creativeUrl(card),
       format: card.querySelector("video") ? "Video" : creativeUrl(card) ? "Image" : null,
       text,
     };
   }
 
-  return { idElements, cardOf, placeOnTop, read, idsIn };
+  // Details show Meta's own tables and buttons too, so the ad is read from its card behind them when it's there.
+  function readFor(idEl) {
+    const id = [...idsIn(idEl)][0];
+    const card = detailOf(idEl) && idElements(document.body).find((e) => !detailOf(e) && idsIn(e).has(id));
+    return read(cardOf(card || idEl));
+  }
+
+  return { readFor, detailOf, idElements, cardOf, placeOnTop, read, idsIn };
 })();

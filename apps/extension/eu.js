@@ -1,6 +1,7 @@
 // Reads Meta's own EU numbers from an ad's details, after the user has opened "Transparency by location".
 const EuDetails = (() => {
   const AGE = /^(\d{2}-\d{2}|65\+)$/, GENDER = /^(Male|Female|Unknown)$/, NUMBER = /^\d[\d,]*$/;
+  const LABEL = /filter|includ|exclud|^location( type)?$|^all location/i; // headings and dropdowns around the table
   const num = (t) => +t.replace(/,/g, "");
 
   function parse(text) {
@@ -9,7 +10,7 @@ const EuDetails = (() => {
     const rows = [], targets = [];
     for (let i = 0; i < t.length; i++) {
       if (AGE.test(t[i + 1] ?? "") && GENDER.test(t[i + 2] ?? "") && NUMBER.test(t[i + 3] ?? "")) { rows.push([t[i], t[i + 1], t[i + 2], num(t[i + 3])]); i += 3; }
-      else if (/^(Included|Excluded)$/.test(t[i + 2] ?? "")) { targets.push([t[i], t[i + 1], t[i + 2]]); i += 2; }
+      else if (/^(Included|Excluded)$/.test(t[i + 2] ?? "") && !LABEL.test(t[i]) && !LABEL.test(t[i + 1])) { targets.push([t[i], t[i + 1], t[i + 2]]); i += 2; }
     }
     const after = (name, ok) => { const i = t.findIndex((x, k) => x === name && ok.test(t[k + 1] ?? "")); return i < 0 ? null : t[i + 1]; };
     const total = after("Reach", NUMBER) ?? text.match(/\bReach:?[ \t]+(\d[\d,]*)/)?.[1] ?? null;

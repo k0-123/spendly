@@ -7,6 +7,15 @@ const card = (id, dates, extra = "") => `<div class="c"><div class="box"><div><s
 const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;font:14px sans-serif;background:#eee;padding:16px;align-items:start}.box{background:#fff;border-radius:8px;padding:16px;box-shadow:0 0 2px #999}</style><body><div role="main"><div>~42 results</div><div id="grid">
   ${card("111111111", "12 Aug 2026 - 10 Oct 2026", "<div>3 ads use this creative and text</div><div>Serum ₹649. Free delivery in Mumbai</div>")}
   ${card("222222222", "Started running on Dec 1, 2026")}${card("333333333", "Unreadable date")}</div></div></body>`;
+// Built from a written description of the live page: one result, Meta's footer, and a details pop-up with a fixed header.
+const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14px sans-serif}.box{border-radius:8px;box-shadow:0 0 2px #999;padding:16px;width:360px}
+  #d{position:fixed;inset:40px 200px;background:#fff;overflow:hidden;display:flex;flex-direction:column}#h{height:60px;flex:none;position:relative;z-index:2;background:#ddd}#s{overflow-y:auto;flex:1;padding:16px}</style>
+  <body><div><div><input placeholder="Search"></div><div class="grid"><div class="box"><div><span>Library ID: 555555555</span></div><div>Started running on Dec 1, 2026</div><a href="https://www.facebook.com/coach/">Demo Coaching</a>
+  <div>Kya aap bhi sarkari naukri ka sapna dekh rahe ho? SSC aur Bank exams, Jaipur</div><div>API.WHATSAPP.COM</div><a href="https://l.facebook.com/l.php?u=${encodeURIComponent("https://api.whatsapp.com/send?phone=1")}">WhatsApp</a></div></div>
+  <div><a href="https://metastatus.com/ads-transparency">System status</a></div></div>
+  <div id="d" role="dialog"><div id="h"><button>Close details</button></div><div id="s"><div style="display:flex"><span>Library ID: 555555555</span></div><a href="https://metastatus.com/ads-transparency">Status</a><div>Learn more</div>
+  <div>Transparency by location</div><div>EU ad audience</div><div>All location types</div><div>(Include/exclude filter)</div><div>Country</div><div>Included</div><div>Germany</div><div>Country</div><div>Included</div>
+  <div>EU ad delivery</div><div>Reach</div><div>74,168</div><div>Germany</div><div>25-34</div><div>Male</div><div>80,000</div><div style="height:900px"></div></div></div></body>`;
 (async () => {
   const src = path.resolve(__dirname, ".."), ext = fs.mkdtempSync(path.join(os.tmpdir(), "alf-ext-"));
   fs.cpSync(src, ext, { recursive: true });
@@ -21,7 +30,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
   try {
     await ctx.route("**/*", (r) => r.request().url().startsWith("https://www.facebook.com/")
-      ? r.fulfill({ contentType: "text/html", body: page1 }) : r.request().url().startsWith("chrome-extension:") ? r.continue() : r.abort());
+      ? r.fulfill({ contentType: "text/html", body: r.request().url().includes("live=1") ? live : page1 }) : r.request().url().startsWith("chrome-extension:") ? r.continue() : r.abort());
     ctx.setDefaultTimeout(8000);
     if (process.env.SEED) {
       const w = ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker");
@@ -159,6 +168,29 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await v.getByRole("button", { name: "Full ad insights" }).nth(1).click(); await v.locator("dialog[open]").getByRole("tab", { name: "Location" }).click();
     assert((await v.locator("dialog[open]").innerText()).includes("Only for ads that ran in the EU"), "another ad must not get these numbers");
     await v.close();
+    const w = await ctx.newPage(); await w.goto("https://www.facebook.com/ads/library/?live=1");
+    const bar = w.locator("#d").getByRole("button", { name: "Show ad analysis" }); await bar.waitFor();
+    const top = await bar.boundingBox(), head = await w.locator("#h").boundingBox();
+    assert(top.y >= head.y + head.height && top.width > 300, "bar must sit below Meta's header " + JSON.stringify([top, head]));
+    // The bar of the card behind the pop-up must not show through its header.
+    const covered = await w.evaluate(([x, y]) => document.elementFromPoint(x, y).closest("#h") !== null, [head.x + 200, head.y + 5]);
+    assert(covered, "another ad's bar covers Meta's header");
+    await bar.click(); const small = w.locator("#d .panel"); await small.waitFor();
+    assert((await small.boundingBox()).height <= 720 * 0.55 + 30);
+    if (process.argv[5]) await w.screenshot({ path: process.argv[5] });
+    await w.locator("#d").getByRole("button", { name: "Full ad insights" }).click({ timeout: 3000 });
+    const box2 = w.locator("dialog[open]"), tab = async (t) => { await box2.getByRole("tab", { name: t }).click(); return box2.innerText(); };
+    const perf = await tab("Performance"), aud = await tab("Audience"), camp = await tab("Campaign"), shop = await tab("Store"), place = await tab("Location");
+    // 74,168 people * 2 views = 1,48,336 views; at EUR 5 per 1,000 = EUR 742
+    for (const x of ["Reach in the EU\n74,168\nReal, from Meta", "148,336", "At least 74,168", "€742", "Estimates, not from Meta"]) assert(perf.includes(x), x + "\n" + perf);
+    assert(!perf.includes("₹"), perf);
+    assert(aud.includes("Students") && aud.includes("Government job seekers") && aud.includes("Jaipur"), aud);
+    assert(camp.includes("Hinglish") && camp.includes("opens WhatsApp"), camp);
+    assert(shop.includes("Opens a WhatsApp chat") && !shop.includes("metastatus"), shop);
+    assert(place.includes("Germany") && !/filter\)/i.test(place) && place.includes("add up to more"), place);
+    await box2.getByRole("tab", { name: "Performance" }).click();
+    if (process.argv[6]) await w.screenshot({ path: process.argv[6] });
+    await w.close();
     await insights(0, "Store"); await drawer.getByRole("button", { name: "Check website" }).click();
     await drawer.getByText(/couldn't be reached|didn't return/).waitFor(); await p.keyboard.press("Escape"); // shop.example doesn't exist: a clear message, no hang
     await p.evaluate((h) => document.getElementById("grid").insertAdjacentHTML("beforeend", h), card("444444444", "Started running on 5 Dec 2026"));
@@ -168,6 +200,8 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await p.evaluate(() => { document.querySelector(".c").firstElementChild.remove(); });
     await p.waitForTimeout(700);
     assert.equal(await p.getByRole("button", { name: /(Show|Hide) ad analysis/ }).count(), 4);
+    // Card 1 got EU details above. Without them it goes back to rupee estimates.
+    await ctx.serviceWorkers()[0].evaluate(() => chrome.storage.local.remove("eu:111111111"));
     // Card 1 was closed when its bar was wiped above; open it again.
     await p.getByRole("button", { name: "Show ad analysis" }).first().click();
     await insights(0, "Performance"); await drawer.getByText("Change numbers").click();
