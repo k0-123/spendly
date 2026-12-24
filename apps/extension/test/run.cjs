@@ -15,7 +15,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
   manifest.host_permissions = manifest.optional_host_permissions;
   fs.writeFileSync(path.join(ext, "manifest.json"), JSON.stringify(manifest));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "alf-"));
-  const ctx = await chromium.launchPersistentContext(dir, { channel: "chromium", deviceScaleFactor: 2,
+  const ctx = await chromium.launchPersistentContext(dir, { channel: "chromium", viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2,
     args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
   try {
     await ctx.route("**/*", (r) => r.request().url().startsWith("https://www.facebook.com/")
@@ -32,23 +32,38 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
       assert(bar.y + bar.height <= box.y && Math.abs(bar.width - box.width) < 1, "bar must sit on top, full width");
     }
     const facts = async (i) => { await p.getByRole("button", { name: /(Show|Hide) ad analysis/ }).nth(i).click(); await p.locator(".panel").nth(i).waitFor(); return p.locator(".panel").last().innerText(); };
-    await facts(0);
-    await p.getByText("Ad details").first().click(); await p.getByText("Change numbers").first().click();
-    const a = await p.locator(".panel").first().innerText();
+    // Opens the drawer of panel i on a tab. Closes any open drawer first.
+    const drawer = p.locator("dialog[open]");
+    const insights = async (i, tab) => {
+      if (await drawer.count()) await p.keyboard.press("Escape");
+      await p.getByRole("button", { name: "Full ad insights" }).nth(i).click();
+      await drawer.getByRole("tab", { name: tab }).click();
+      return drawer.innerText();
+    };
+    let a = await facts(0);
+    if (process.argv[3]) await p.screenshot({ path: process.argv[3] });
+    a += await insights(0, "Performance") + await insights(0, "Campaign") + await insights(0, "Store");
+    const box = await drawer.boundingBox();
+    assert(Math.abs(box.x + box.width - 1280) < 2 && box.height === 720, "drawer sits on the right, full height");
+    await insights(0, "Performance"); await drawer.getByText("Change numbers").click();
     for (const s of ["Glow <b>Lab", "2026-08-12", "60", "42", "https://shop.example/serum", "3 of 3"]) assert(a.includes(s), s + "\n" + a);
     assert(!a.includes("fbclid"));
     assert(a.includes("Rough guess, not tested") && a.includes("₹2,161") && a.includes("₹720 to ₹6,48") && a.includes("₹1.3 L") && a.includes("6.48 L"), "automatic, labelled, with a range\n" + a);
     if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
-    for (const [name, v] of [["Daily spend", 600], ["CPM", 100], ["CTR", 1], ["Orders per", 2], ["Product price", 649]]) await p.getByLabel(name).first().fill(String(v));
-    const filled = await p.locator(".panel").first().innerText();
+    for (const [name, v] of [["Daily spend", 600], ["CPM", 100], ["CTR", 1], ["Orders per", 2], ["Product price", 649]]) await drawer.getByLabel(name).fill(String(v));
+    const filled = await drawer.innerText() + await p.locator(".panel").first().innerText();
     // 600*3=1800/day; *60=1,08,000; /100*1000=10.8 L views; *1%*2%=216 orders; *649=1,40,184
     for (const t of ["₹1,800", "₹1.08 L", "10.8 L", "216", "₹1.4 L", "1.3x", "Your daily spend", "₹10.00", "₹500"]) assert(filled.includes(t), t + "\n" + filled);
+    await drawer.getByRole("button", { name: "Close" }).click(); assert.equal(await drawer.count(), 0);
+    await insights(0, "Performance"); await drawer.getByRole("tab", { name: "Performance" }).press("ArrowRight");
+    assert.equal(await drawer.getByRole("tab", { name: "Audience" }).getAttribute("aria-selected"), "true");
+    await p.mouse.click(100, 400); assert.equal(await drawer.count(), 0, "clicking outside closes it");
     await p.getByRole("button", { name: "Save ad" }).click();
     await p.getByRole("button", { name: "Saved" }).waitFor();
-    await facts(1); await p.getByText("Ad details").last().click(); const b = await p.locator(".panel").nth(1).innerText();
+    let b = await facts(1); b += await insights(1, "Performance") + await insights(1, "Campaign"); await p.keyboard.press("Escape");
     assert(b.includes("2026-12-01") && b.includes("₹600") && b.includes("Revenue\nAdd price"), "numbers remembered; no price, no revenue\n" + b);
-    await facts(2); await p.getByText("Ad details").last().click();
-    assert((await p.locator(".panel").nth(2).innerText()).includes("Not found on this card"));
+    await facts(2);
+    assert((await insights(2, "Campaign")).includes("Not found on this card"));
     const parsed = await (await ctx.serviceWorkers()[0] ?? await ctx.waitForEvent("serviceworker")).evaluate(() =>
       ["http://a.com", "https://127.0.0.1/", "https://localhost/", "https://x.local/", "https://a.com:8443/", "https://shop.in/p"].map(allowed));
     assert.deepEqual(parsed, [false, false, false, false, false, true]);
@@ -95,8 +110,8 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     });
     assert.deepEqual(media, ["https://cdn.example/a.mp4", null, "https://wa.me/911234567890"]);
     await pg.close();
-    await p.getByRole("button", { name: "Check website" }).first().click();
-    await p.getByText(/couldn't be reached|didn't return/).first().waitFor(); // shop.example doesn't exist: a clear message, no hang
+    await insights(0, "Store"); await drawer.getByRole("button", { name: "Check website" }).click();
+    await drawer.getByText(/couldn't be reached|didn't return/).waitFor(); await p.keyboard.press("Escape"); // shop.example doesn't exist: a clear message, no hang
     await p.evaluate((h) => document.getElementById("grid").insertAdjacentHTML("beforeend", h), card("444444444", "Started running on 5 Dec 2026"));
     await p.getByRole("button", { name: "Show ad analysis" }).waitFor();
     assert.equal(await p.getByRole("button", { name: /(Show|Hide) ad analysis/ }).count(), 4);
@@ -106,18 +121,15 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     assert.equal(await p.getByRole("button", { name: /(Show|Hide) ad analysis/ }).count(), 4);
     // Card 1 was closed when its bar was wiped above; open it again.
     await p.getByRole("button", { name: "Show ad analysis" }).first().click();
-    await p.getByText("Change numbers").first().click();
-    await p.getByLabel(/blank = automatic/).first().fill("");
-    await p.getByText("Full ad insights").first().click();
-    await p.getByRole("button", { name: /Compare this brand/ }).first().click();
-    await p.getByText("111111111 (this ad): 60 days, 3 copies. Likely winner").waitFor();
-    if (process.argv[3]) await p.locator(".panel").first().screenshot({ path: process.argv[3] });
-    await p.getByText("Is this your ad?").first().click();
-    await p.getByLabel(/Real total spend/).first().fill("600000"); await p.getByLabel(/Real total spend/).first().press("Tab");
-    await p.getByText("Your real spend").waitFor();
+    await insights(0, "Performance"); await drawer.getByText("Change numbers").click();
+    await drawer.getByLabel(/blank = automatic/).fill("");
+    await insights(0, "Campaign"); await drawer.getByRole("button", { name: /Compare this brand/ }).click();
+    await drawer.getByText("111111111 (this ad): 60 days, 3 copies. Likely winner").waitFor();
+    await insights(0, "Accuracy"); await drawer.getByLabel(/Real total spend/).fill("600000"); await drawer.getByLabel(/Real total spend/).press("Tab");
+    await drawer.getByText("Your real spend").waitFor(); await p.keyboard.press("Escape");
     assert((await p.locator(".panel").first().innerText()).includes("₹10,000"));
     await p.getByRole("button", { name: "Hide ad analysis" }).nth(1).click(); await p.getByRole("button", { name: "Show ad analysis" }).first().click();
-    await p.getByText("Tuned on 1 of 5 ads needed to test it").waitFor();
+    await p.getByText("Tuned on 1 of 5 ads needed to test it").first().waitFor();
     const m = await ctx.newPage();
     await m.goto("chrome://extensions");
     const id = await m.evaluate(() => new Promise((r) => chrome.developerPrivate.getExtensionsInfo({}, (x) => r(x[0].id))));
