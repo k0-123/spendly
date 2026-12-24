@@ -1,0 +1,46 @@
+// Loads the real extension in Chromium against a hand-made page. It can't prove the live Facebook layout matches.
+const { chromium } = require("playwright");
+const assert = require("assert"), fs = require("fs"), os = require("os"), path = require("path");
+const card = (id, dates, extra = "") => `<div class="c"><div><span>Active</span></div><div><span>Library ID: ${id}</span></div>
+  <div>${dates}</div>${extra}<a href="https://www.facebook.com/glow/"><span>Glow &lt;b&gt;Lab</span></a><div>Sponsored</div>
+  <a href="https://l.facebook.com/l.php?u=${encodeURIComponent("https://shop.example/serum?fbclid=1")}">Shop now</a></div>`;
+const page1 = `<!doctype html><meta charset="utf-8"><body><div role="main"><div>~42 results</div><div id="grid">
+  ${card("111111111", "12 Aug 2026 - 10 Oct 2026", "<div>3 ads use this creative and text</div>")}
+  ${card("222222222", "Started running on Dec 1, 2026")}${card("333333333", "Unreadable date")}</div></div></body>`;
+(async () => {
+  const ext = path.resolve(__dirname, ".."), dir = fs.mkdtempSync(path.join(os.tmpdir(), "alf-"));
+  const ctx = await chromium.launchPersistentContext(dir, { channel: "chromium", deviceScaleFactor: 2,
+    args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`] });
+  try {
+    await ctx.route("**/*", (r) => r.request().url().startsWith("https://www.facebook.com/")
+      ? r.fulfill({ contentType: "text/html", body: page1 }) : r.request().url().startsWith("chrome-extension:") ? r.continue() : r.abort());
+    const p = await ctx.newPage();
+    const errors = []; p.on("pageerror", (e) => errors.push(e.message));
+    await p.goto("https://www.facebook.com/ads/library/?view_all_page_id=1");
+    const buttons = p.getByRole("button", { name: "Show ad facts" });
+    await buttons.nth(2).waitFor();
+    assert.equal(await buttons.count(), 3);
+    const facts = async (i) => { await p.getByRole("button", { name: /(Show|Hide) ad facts/ }).nth(i).click(); return p.locator(".panel").last().innerText(); };
+    const a = await facts(0);
+    for (const s of ["Glow <b>Lab", "2026-08-12", "60", "42", "https://shop.example/serum", "3 of 3"]) assert(a.includes(s), s + "\n" + a);
+    assert(!a.includes("fbclid"));
+    if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
+    await p.getByRole("button", { name: "Save ad" }).click();
+    await p.getByRole("button", { name: "Saved" }).waitFor();
+    assert((await facts(1)).includes("2026-12-01"));
+    assert((await facts(2)).includes("Not found on this card"));
+    await p.evaluate((h) => document.getElementById("grid").insertAdjacentHTML("beforeend", h), card("444444444", "Started running on 5 Dec 2026"));
+    await p.getByRole("button", { name: "Show ad facts" }).waitFor();
+    assert.equal(await p.getByRole("button", { name: /(Show|Hide) ad facts/ }).count(), 4);
+    const m = await ctx.newPage();
+    await m.goto("chrome://extensions");
+    const id = await m.evaluate(() => new Promise((r) => chrome.developerPrivate.getExtensionsInfo({}, (x) => r(x[0].id))));
+    await m.goto(`chrome-extension://${id}/popup.html`);
+    await m.getByText("Saved ads: 1").waitFor();
+    const [dl] = await Promise.all([m.waitForEvent("download"), m.click("#export")]);
+    assert(fs.readFileSync(await dl.path(), "utf8").includes('"Glow <b>Lab","111111111","Active","2026-08-12","2026-10-10","60","3","42"'));
+    m.on("dialog", (d) => d.accept()); await m.click("#clear"); await m.getByText("Saved ads: 0").waitFor();
+    assert.deepEqual(errors, []);
+    console.log("All extension checks passed");
+  } finally { await ctx.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Saved ads</title>
+<style>
+  body { width: 280px; margin: 0; padding: 16px; font: 14px/1.5 system-ui, sans-serif; color: #17231d; }
+  h1 { font-size: 16px; margin: 0 0 8px; }
+  ul { margin: 0 0 12px; padding-left: 18px; max-height: 220px; overflow: auto; }
+  button { font: 600 13px system-ui; padding: 8px 12px; border-radius: 6px; border: 1px solid #0b6e4f; background: #0b6e4f; color: #fff; cursor: pointer; }
+  #clear { background: #fff; color: #0b6e4f; }
+  button:disabled { opacity: .5; cursor: default; }
+</style>
+<h1 id="count">Saved ads</h1>
+<ul id="list"></ul>
+<button id="export">Export CSV</button> <button id="clear">Delete all</button>
+<p><a href="https://www.facebook.com/ads/library/" target="_blank" rel="noopener">Open the Ad Library</a></p>
+<script src="popup.js"></script>
+</html>
