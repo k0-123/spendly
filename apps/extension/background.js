@@ -28,7 +28,9 @@ async function readPage(url) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || msg?.type !== "read-page") return;
+  if (sender.id !== chrome.runtime.id) return;
+  if (msg?.type === "open-settings") chrome.runtime.openOptionsPage();
+  if (msg?.type !== "read-page") return;
   readPage(msg.url).then(reply);
   return true;
 });

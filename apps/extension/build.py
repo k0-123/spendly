@@ -9,6 +9,9 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 PRIVATE = "real-results.json"
+# Public half of a throwaway key. It gives private builds one fixed ID, so Chrome keeps saved data
+# when a newer private folder is loaded. The store doesn't take a key, so the public build has none.
+PRIVATE_KEY_ID = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArqTuVDjQBtufxMTgWAoSKkzzlQ86JJxbBskdYz1oIxZ/CKLUBFVJ88yDApe9pg2GptT7gcGNOmjm9txYyjj+MMjRCEridvELnKMdtXgZIxrph6trz9onXV9X0lWb1K70Fd/h26vlL/C2b8a4+W3RDsz6xlIOKfbhwuRdamViJ7n+8wiA5ZstYoU4wnYBl02dVK6NrHLyi7c+q1+LW7qoVrNWnnYpnuqgkXY7+gpUxXzjS2y7k1SABbcET+gGxN1ACRwBasYPHEqg31etQa6aD12sMZDzuZj+ZRJt1oh0itrSb4U3vLP5M4D656GNTofsbWaeVxPKurnzdJ4MyJH3GwIDAQAB"
 
 
 def files():
@@ -23,7 +26,10 @@ def build(private=None, out=HERE / "dist"):
     target = out / f"{manifest['name']}-{manifest['version']}{'-private' if private else ''}.zip"
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as z:
         for name in names:
-            z.write(HERE / name, name)  # a missing file stops the build
+            if private and name == "manifest.json":
+                z.writestr(name, json.dumps({**manifest, "name": manifest["name"] + " (private)", "key": PRIVATE_KEY_ID}, indent=2))
+            else:
+                z.write(HERE / name, name)  # a missing file stops the build
         if private:
             z.write(private, PRIVATE)
     if not private and PRIVATE in zipfile.ZipFile(target).namelist():

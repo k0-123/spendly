@@ -8,7 +8,7 @@
     .bar[aria-expanded=true]::after { margin-top: 4px; transform: rotate(225deg); }
     :host(.detail) .panel { max-height: 55vh; overflow: auto; }
     button:focus-visible { outline: 3px solid #f5a623; }
-    .warn { padding: 8px 10px; border-radius: 6px; background: #fdf1d8; color: #6b4700; }
+    .top { margin: 0; } .warn { padding: 8px 10px; border-radius: 6px; background: #fdf1d8; color: #6b4700; }
     .panel { margin-top: 6px; padding: 12px; border: 1px solid #cfd8d3; border-radius: 8px; background: #fff; color: #17231d; }
     dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
     dt { color: #55655c; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
@@ -35,7 +35,7 @@
     [hidden] { display: none !important; } dialog ol { padding-left: 20px; }
     p { margin: 0 0 10px; } .note { color: #55655c; font-size: 12px; }`;
 
-  const BRAND = chrome.runtime.getManifest().name;
+  const BRAND = chrome.runtime.getManifest().name.replace(" (private)", "");
   const day = (ms) => (ms === null ? null : new Date(ms).toISOString().slice(0, 10));
   const el = (tag, text, cls) => Object.assign(document.createElement(tag), { textContent: text ?? "", className: cls ?? "" });
 
@@ -85,7 +85,7 @@
     const paidSpend = middle(paid?.spend), paidViews = middle(paid?.views);
     const currency = paid?.currency ?? (paid ? "INR" : euReach ? "EUR" : "INR"), sign = { INR: "₹", EUR: "€" }[currency] ?? currency + " ";
     const examplesFor = euReach ? EURO : Scenario.EXAMPLES;
-    let price = sign === "₹" ? ad.price : null, priceFrom = price === null ? null : "ad";
+    let price = sign === "₹" && !ad.political ? ad.price : null, priceFrom = price === null ? null : "ad";
     const box = el("div", "", "panel"), head = el("div", "", "head"), pill = el("span", "", "pill");
     const note = el("p", "", "note"), tiles = el("div", "", "tiles"), more = el("div", "", "tiles"), summary = el("div", "", "tiles"), sales = el("div", "", "sales"), chips = el("div", "", "chips");
     const form = el("details"), storeFacts = el("dl"), named = el("dl"), pills = [pill, el("span", "", "pill")], status = el("p", "", "note"), actions = el("div", "", "actions");
@@ -111,7 +111,7 @@
       const examples = Object.keys(examplesFor).some((k) => !(k in saved) && !(k in learned));
       for (const p of pills) p.textContent = paid ? "Real range from Meta" : euReach ? "From EU reach. Cost can be 10x off" : real !== null ? "Your real spend" : !auto ? "Your daily spend" : !tuned.n ? "Rough guess, can be 10x off"
         : tuned.error ? `Tuned on ${tuned.n} ads, typically ${tuned.error.toFixed(1)}x off on ${asksContact ? "message" : "sales"} ads` : `Tuned on ${tuned.n} of 5 ads needed to test it`;
-      note.textContent = paid ? "Meta publishes spend ranges for political and social-issue ads. Clicks and results are still estimates." : (euReach ? "Starts from Meta's real EU reach, so it covers the EU only. Cost per 1,000 views is an example in euros until you change it." : auto ? "Guessed from run time, copies and advertiser size." : real !== null ? "Spend is the figure you entered." : "Calculated from your daily spend.")
+      note.textContent = paid ? "Meta publishes spend ranges for political and social-issue ads. Clicks are still estimates." : (euReach ? "Starts from Meta's real EU reach, so it covers the EU only. Cost per 1,000 views is an example in euros until you change it." : auto ? "Guessed from run time, copies and advertiser size." : real !== null ? "Spend is the figure you entered." : "Calculated from your daily spend.")
         + (examples ? " Rates you haven't set or loaded are example numbers." : "")
         + (Object.keys(learned).some((k) => !(k in saved)) ? " Some rates are typical of your loaded ads." : "") + " Not Meta's real figures.";
       const show = (v, text) => (v !== null ? text(v) : !ad.days ? "No run dates" : !price ? "Add price" : "Check numbers");
@@ -134,7 +134,7 @@
         [leads ? "Leads" : asksContact ? "Enquiries" : "Orders", show(r.orders, n), range(r.orders, n, tuned.factor * 2)], ["Revenue", show(r.revenue, rs), range(r.revenue, rs, tuned.factor * 2)], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
         ["Clicks", show(r.clicks, n), range(r.clicks, n, tuned.factor * 1.3)], euReach ? ["Reach in the EU", n(euReach), ""] : ["Reach (people)", show(r.reach, n), range(r.reach, n, tuned.factor * 1.3)], ["CPM", show(used.cpm || null, rs)], ["CTR", show(assumptions.ctr || null, (v) => v + "%")],
         ["Cost per click", show(r.cpc, (v) => sign + v.toFixed(2))], [leads ? "Cost per lead" : asksContact ? "Cost per enquiry" : "Cost per order", show(r.cpa, rs)],
-      ].filter(([k]) => !asksContact || !/^(Revenue|ROAS)$/.test(k)).map(tile));
+      ].filter(([k]) => !(asksContact || ad.political) || !/^(Revenue|ROAS)$/.test(k)).filter(([k]) => !ad.political || !/^(Orders|Leads|Enquiries|Cost per (order|lead|enquiry))$/.test(k)).map(tile));
       rows(storeFacts, [["Price", price && `${sign}${price.toLocaleString("en-IN")}${priceFrom ? " from " + priceFrom : ""}`], ["Reviews", site.reviews?.toLocaleString("en-IN")],
         ["Store type", site.platform], ["Meta Pixel", site.pixel && "Yes"], ["Landing page", chat ? `Opens a ${chat} chat, not a website` : ad.url]], "Not found yet");
       const onSite = site.places?.length ? site.places.join(", ") : null;
@@ -158,7 +158,7 @@
     };
     form.append(el("summary", "Change numbers"));
     for (const [key, name] of Scenario.FIELDS) {
-      if (euReach && key === "daily") continue;
+      if ((euReach && key === "daily") || (ad.political && key === "cvr")) continue;
       field(name.replace("₹", sign), assumptions[key], (v) => {
         assumptions[key] = v;
         if (v === null) delete saved[key]; else saved[key] = v;
@@ -166,6 +166,7 @@
       });
     }
     const priceInput = field(`Product price, this ad (${sign})`, price, (v) => { price = v; priceFrom = null; });
+    if (ad.political) priceInput.parentElement.remove();
 
     const teach = el("div"), teachLabel = el("label", "Real total spend, all copies (₹)"), teachInput = el("input");
     Object.assign(teachInput, { type: "number", min: "0", step: "any", value: realAds[ad.id]?.spend ?? "", disabled: !ad.days });
@@ -180,7 +181,9 @@
     teachLabel.append(teachInput);
     teach.append(el("h3", "Is this your ad?"),
       el("p", "Enter its lifetime spend from Ads Manager. It tunes the estimates for all other ads and stays in your browser.", "note"), teachLabel);
-    if (sign !== "₹") teach.replaceChildren(el("p", "Real spend can't be added for this ad: the estimates learn from rupee ads only.", "note"));
+    if (sign !== "₹" || ad.political) teach.replaceChildren(el("p", "Real spend can't be added for this ad: the estimates learn from rupee ads that sell something.", "note"));
+    const ownAds = Object.keys(realAds).length;
+    teach.prepend(el("p", ownAds ? `Real ad results loaded: ${ownAds}.` : "No real ad results are loaded, so estimates are rough. Load your results file in Settings, or install your private build.", ownAds ? "note" : "warn"));
 
     const idl = el("dl"), compare = el("button", "Compare this brand's ads on this page", "plain"), ranking = el("ol");
     rows(idl, [
@@ -245,7 +248,7 @@
       select(next); next.focus();
     });
     pane("Performance", more, el("p", euReach ? "Only the EU reach is Meta's figure. CPM and CTR are the same for every EU ad until you change them." : "Estimates, not Meta's figures. CPM and CTR are the same for every ad until you change them.", "note"), form);
-    pane("Audience", el("h3", "Audience ideas to test"), el("p", "Suggestions from the ad's words. Not the targeting this advertiser used, which Meta doesn't publish here.", "note"), ideas);
+    pane("Audience", el("h3", "Audience ideas to test"), el("p", "Suggestions from the ad's words. Not the targeting this advertiser used, which Meta doesn't publish here.", "note"), ideas, ...(ad.audienceSize ? [el("h3", "Audience size"), el("span", "Real, from Meta", "real"), el("p", ad.audienceSize[1] === null ? `Over ${Scenario.indian(ad.audienceSize[0])} people` : `${Scenario.indian(ad.audienceSize[0])} to ${Scenario.indian(ad.audienceSize[1])} people`)] : []));
     const checks = el("div", "", "chips");
     if (ad.advertiser) checks.append(...Places.COUNTRIES.filter((c) => !seen[c]).map((c) => {
       const a = Object.assign(el("a", Places.country(c), "chip"), { href: Places.link(ad.advertiser, c), target: "_blank", rel: "noopener noreferrer" });
@@ -266,11 +269,16 @@
       el("h3", "Places named in the ad"), el("span", "From the ad's text, not its targeting", "est"), named,
       el("p", "Meta doesn't publish the city or area an ad targets.", "note"));
     pane("Campaign", el("span", "Our reading of the ad, not from Meta", "est"), idl, el("p", signText), el("p", "Meta doesn't publish an ad's real budget or bid strategy, so they aren't shown.", "note"), compare, ranking, el("h3", "Ad details"), el("span", "Real, from Meta", "real"), dl);
-    pane("Store", el("p", "Price, reviews and store type are real when they come from the ad or website.", "note"), storeFacts, check, status);
+    if (!ad.political) pane("Store", el("p", "Price, reviews and store type are real when they come from the ad or website.", "note"), storeFacts, check, status);
     pane("Accuracy", teach);
     select(panes[0].tab);
     const title = el("div", "", "head");
-    title.append(el("strong", BRAND), close);
+    const settings = el("button", "Settings", "plain"), side = el("div", "", "actions top");
+    settings.addEventListener("click", async () => {
+      try { await chrome.runtime.sendMessage({ type: "open-settings" }); } catch { settings.textContent = "Refresh the page first"; }
+    });
+    side.append(settings, close);
+    title.append(el("strong", BRAND), side);
     const facts = el("div", "", "chips");
     facts.append(el("span", "Real, from Meta:", "real"), ...[ad.status === "Active" ? "● Live" : ad.status, ad.days && `${ad.days} days running`, `ID ${ad.id}`].filter(Boolean).map((t) => el("span", t, "chip")));
     if (ad.creative) facts.append(Object.assign(el("a", ad.format === "Video" ? "Open video" : "Open image"), { href: ad.creative, target: "_blank", rel: "noopener noreferrer" }));
@@ -286,7 +294,7 @@
     draw();
     const english = /^en/i.test(document.documentElement.lang || "en");
     if (!ad.days) box.append(el("p", english ? "This ad's dates couldn't be read, so spend can't be estimated." : "Set Facebook to English so this ad's dates can be read.", "warn"));
-    box.append(head, note, tiles, sales, chips, actions, drawer);
+    box.append(head, note, tiles, ...(ad.political ? [] : [sales]), chips, actions, drawer);
     return box;
   }
 

@@ -229,11 +229,17 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
     await p.getByText("Tuned on 1 of 5 ads needed to test it").first().waitFor();
     // A political ad shows Meta's range as real. An unreadable layout gives a message, not a dead button.
     const q = await ctx.newPage(); await q.goto("https://www.facebook.com/ads/library/?q=x");
-    await q.evaluate((h) => { document.getElementById("grid").innerHTML = h; }, card("666666666", "Started running on Dec 1, 2026", "<div>Amount spent (INR): ₹1K - ₹1.5K</div><div>Impressions: 45K - 50K</div>") + card("777777777", "Lief seit 1. Dezember 2026"));
+    await q.evaluate((h) => { document.getElementById("grid").innerHTML = h; }, card("666666666", "Started running on Dec 1, 2026", "<div>Estimated audience size: >1M</div><div>Amount spent (INR): ₹50K-₹60K</div><div>Impressions: >1M</div><div>Pension of ₹50 only</div>") + card("777777777", "Lief seit 1. Dezember 2026"));
     await q.getByRole("button", { name: "Show ad analysis" }).nth(1).waitFor(); await q.waitForTimeout(700);
     await q.getByRole("button", { name: "Show ad analysis" }).first().click();
     const pol2 = await q.locator(".panel").innerText();
-    for (const x of ["Real range from Meta", "₹1,000 to ₹1,500\nReal, from Meta", "45,000 to 50,000\nReal, from Meta"]) assert(pol2.includes(x), x + "\n" + pol2);
+    for (const x of ["Real range from Meta", "₹50,000 to ₹60,000\nReal, from Meta", "Over 10 L\nReal, from Meta"]) assert(pol2.includes(x), x + "\n" + pol2);
+    await q.getByRole("button", { name: "Full ad insights" }).click(); const pd = q.locator("dialog[open]"), polAll = pol2 + await pd.innerText();
+    assert(!/sales|orders|revenue|ROAS|price|₹50\b(?!,)/i.test(polAll), polAll); assert.equal(await pd.getByRole("tab", { name: "Store" }).count(), 0);
+    await pd.getByRole("tab", { name: "Audience" }).click(); assert((await pd.innerText()).includes("Over 10 L people"));
+    await pd.getByRole("tab", { name: "Accuracy" }).click(); assert(/Real ad results loaded: \d/.test(await pd.innerText()));
+    const [set] = await Promise.all([ctx.waitForEvent("page"), pd.getByRole("button", { name: "Settings" }).click()]);
+    await set.getByText("AdLens settings").waitFor(); await set.close(); await q.keyboard.press("Escape");
     await q.getByRole("button", { name: "Show ad analysis" }).first().click(); await q.getByText("dates couldn't be read").waitFor();
     await q.close();
     const m = await ctx.newPage();
@@ -252,6 +258,8 @@ const live = `<!doctype html><meta charset="utf-8"><style>body{margin:0;font:14p
     await p.getByText(/Tuned on 7 ads, typically .*x off on sales ads/).first().waitFor();
     const real = await m.evaluate(async () => (await chrome.storage.local.get("realAds")).realAds["900000"]);
     assert.deepEqual([real.impressions, real.clicks, real.enquiries], [20000, 80, 8]);
+    const [copy] = await Promise.all([m.waitForEvent("download"), m.click("#backup")]), kept = fs.readFileSync(await copy.path(), "utf8");
+    await m.click("#forget"); await m.getByText("Real ad results: 0").waitFor(); await load(kept); await m.getByText("Real ad results: 7").waitFor(); // a backup loads again
     await m.click("#forget"); await m.getByText("Real ad results: 0").waitFor();
     await m.click("#clear"); await m.getByText("Saved ads: 0").waitFor();
     if (process.argv[7]) await m.screenshot({ path: process.argv[7], fullPage: true });

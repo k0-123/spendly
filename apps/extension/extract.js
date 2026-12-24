@@ -177,6 +177,9 @@ const AdExtract = (() => {
       creative: creativeUrl(card),
       format: card.querySelector("video") ? "Video" : creativeUrl(card) ? "Image" : null,
       published: published(text),
+      // Political and social-issue ads. Meta prints an audience size on these.
+      political: published(text) !== null || /^\s*Estimated audience size/m.test(text),
+      audienceSize: band(text.match(/Estimated audience size\s*:?\s*([^\n]+)/)?.[1]),
       text,
     };
   }

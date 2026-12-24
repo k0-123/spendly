@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+- Political ads no longer show sales, revenue, prices or store details. Meta's audience size is shown.
+- Settings button in the panel. The Accuracy tab says how many real ad results are loaded.
+- Private builds are named "(private)" and keep saved data when a newer one is loaded. Real results can be downloaded as a backup.
+
 ## 0.16.0
 - Shows Meta's real spend and view ranges on political and social-issue ads.
 - New settings page, privacy policy and icons. Options to turn off website checks, reset numbers and delete everything.

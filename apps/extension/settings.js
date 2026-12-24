@@ -30,7 +30,7 @@ $("clear").addEventListener("click", async () => {
 async function renderReal() {
   const n = Object.keys((await chrome.storage.local.get("realAds")).realAds ?? {}).length;
   $("realCount").textContent = `Real ad results: ${n}`;
-  $("forget").disabled = !n;
+  $("forget").disabled = $("backup").disabled = !n;
 }
 $("real").addEventListener("change", async () => {
   const file = $("real").files[0];
@@ -50,6 +50,14 @@ $("real").addEventListener("change", async () => {
   }
   $("real").value = "";
   renderReal();
+});
+// The copy can be loaded again with "Load real results file".
+$("backup").addEventListener("click", async () => {
+  const { realAds = {} } = await chrome.storage.local.get("realAds");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(Object.entries(realAds).map(([id, r]) => ({ id, ...r })), null, 1)], { type: "application/json" }));
+  a.download = "real-results.json";
+  a.click();
 });
 $("forget").addEventListener("click", async () => {
   if (!confirm("Remove all real ad results?")) return;
