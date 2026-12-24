@@ -1,8 +1,11 @@
 (() => {
-  const MARK = "data-alf";
+  const bars = new WeakMap(); // Library ID element -> { host, id }
   const CSS = `
-    :host { all: initial; display: block; margin: 6px 0; font: 13px/1.45 system-ui, sans-serif; }
+    :host { all: initial; display: block; margin: 0 0 8px; position: relative; z-index: 1; font: 13px/1.45 system-ui, sans-serif; }
     button { font: 600 13px system-ui, sans-serif; border: 0; border-radius: 6px; padding: 7px 12px; cursor: pointer; background: #0b6e4f; color: #fff; }
+    .bar { display: flex; justify-content: space-between; align-items: center; box-sizing: border-box; width: 100%; padding: 12px 16px; border-radius: 8px; font-size: 14px; }
+    .bar::after { content: ""; width: 7px; height: 7px; margin-top: -4px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+    .bar[aria-expanded=true]::after { margin-top: 4px; transform: rotate(225deg); }
     button:focus-visible { outline: 3px solid #f5a623; }
     .panel { margin-top: 6px; padding: 12px; border: 1px solid #cfd8d3; border-radius: 8px; background: #fff; color: #17231d; }
     dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
@@ -49,10 +52,11 @@
   }
 
   function attach(idEl) {
-    if (idEl.hasAttribute(MARK)) return;
-    idEl.setAttribute(MARK, "");
+    const id = [...AdExtract.idsIn(idEl)][0], old = bars.get(idEl);
+    if (old && old.id === id && old.host.isConnected) return;
+    old?.host.remove(); // Facebook redrew the card or reused it for another ad
     const host = el("div"), root = host.attachShadow({ mode: "open" });
-    const button = el("button", "Show ad facts");
+    const button = el("button", "Show ad facts", "bar");
     button.setAttribute("aria-expanded", "false");
     root.append(el("style", CSS), button);
     // Nothing on the card is read until this click.
@@ -63,7 +67,8 @@
       button.textContent = open ? "Show ad facts" : "Hide ad facts";
       button.setAttribute("aria-expanded", String(!open));
     });
-    idEl.after(host);
+    AdExtract.placeOnTop(host, idEl);
+    bars.set(idEl, { host, id });
   }
 
   let timer = null;

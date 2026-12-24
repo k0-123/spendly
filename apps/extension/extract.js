@@ -29,6 +29,20 @@ const AdExtract = (() => {
     return card;
   }
 
+  // Where the bar goes: just above the card's rounded white box, or first inside the card.
+  function placeOnTop(host, idEl) {
+    const card = cardOf(idEl);
+    let box = null;
+    for (let el = idEl.parentElement; el && card.contains(el); el = el.parentElement) {
+      const css = getComputedStyle(el);
+      if (parseFloat(css.borderTopLeftRadius) > 0 || css.boxShadow !== "none") box = el;
+    }
+    if (!box) return card.prepend(host);
+    const parent = getComputedStyle(box.parentElement);
+    const sideBySide = parent.display.includes("grid") || (parent.display.includes("flex") && parent.flexDirection.startsWith("row"));
+    if (box === card || sideBySide) box.prepend(host); else box.before(host);
+  }
+
   function parseDate(text) {
     const month = MONTHS.indexOf((text.match(/[A-Za-z]{3}/) || [""])[0].toLowerCase());
     const day = text.match(/\b\d{1,2}\b/), year = text.match(/\b\d{4}\b/);
@@ -73,5 +87,5 @@ const AdExtract = (() => {
     };
   }
 
-  return { idElements, cardOf, read, idsIn };
+  return { idElements, cardOf, placeOnTop, read, idsIn };
 })();
