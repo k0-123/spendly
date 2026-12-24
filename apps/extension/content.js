@@ -15,9 +15,9 @@
     .pill { padding: 2px 9px; border-radius: 99px; background: #fdf1d8; color: #6b4700; font-size: 12px; }
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
     .chip { padding: 3px 9px; border: 1px solid #9dbdad; border-radius: 99px; font-size: 12px; }
-    .actions { display: flex; gap: 8px; margin: 0 0 8px; } .plain { background: #fff; color: #0b6e4f; box-shadow: inset 0 0 0 1px #0b6e4f; }
+    .actions a { align-self: center; color: #0b6e4f; } .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; } .plain { background: #fff; color: #0b6e4f; box-shadow: inset 0 0 0 1px #0b6e4f; }
     button:disabled { opacity: .5; cursor: default; } .note:empty { display: none; }
-    .tile { padding: 7px 9px; border-radius: 6px; background: #eef5f1; font-size: 12px; } .tile b { display: block; font-size: 15px; overflow-wrap: anywhere; }
+    .tile { padding: 7px 9px; border-radius: 6px; background: #eef5f1; font-size: 12px; } .tile b { display: block; font-size: 15px; overflow-wrap: anywhere; } .tile small { color: #55655c; font-size: 11px; }
     details { margin: 0 0 12px; } summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
     label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
     input { width: 90px; font: inherit; padding: 5px 7px; border: 1px solid #8a9a91; border-radius: 5px; background: #fff; color: #17231d; }
@@ -45,14 +45,14 @@
   }
 
   // After an extension update, storage fails until the page is refreshed. The panel must still open.
-  async function load() {
-    try { return (await chrome.storage.local.get("assumptions")).assumptions ?? {}; } catch { return {}; }
+  async function load(key = "assumptions") {
+    try { return (await chrome.storage.local.get(key))[key] ?? {}; } catch { return {}; }
   }
-  async function store(assumptions) {
-    try { await chrome.storage.local.set({ assumptions }); } catch { /* used for this panel only */ }
+  async function store(assumptions, key = "assumptions") {
+    try { await chrome.storage.local.set({ [key]: assumptions }); } catch { /* used for this panel only */ }
   }
 
-  function panel(ad, saved) {
+  function panel(ad, saved, realAds) {
     const assumptions = { ...Scenario.EXAMPLES, ...saved };
     const site = { price: null, reviews: null, platform: null, pixel: null };
     let price = ad.price, priceFrom = price === null ? null : "ad";
@@ -60,26 +60,34 @@
     const note = el("p", "", "note"), tiles = el("div", "", "tiles"), chips = el("div", "", "chips");
     const form = el("details"), details = el("details"), status = el("p", "", "note"), actions = el("div", "", "actions");
     status.setAttribute("role", "status");
-    head.append(el("strong", "What-if overview"), pill);
+    head.append(el("strong", "Spend overview"), pill);
 
+    const whatsapp = /^https?:\/\/([a-z]+\.)?(wa\.me|whatsapp\.com)\//.test(ad.url ?? "");
     const draw = () => {
-      const r = Scenario.calculate(ad, assumptions, price), n = Scenario.indian;
-      const examples = Scenario.FIELDS.filter(([k]) => !(k in saved)).length;
-      pill.textContent = examples ? `${examples} example number${examples > 1 ? "s" : ""}` : "Your numbers";
-      note.textContent = "Calculated from the numbers below, not this ad's real spend or sales.";
+      const real = realAds[ad.id]?.spend ?? null, tuned = Scenario.tune(Object.values(realAds));
+      const r = Scenario.calculate(ad, assumptions, price, tuned.scale, real), n = Scenario.indian;
+      const auto = real === null && !assumptions.daily;
+      const examples = Object.keys(Scenario.EXAMPLES).some((k) => !(k in saved));
+      pill.textContent = real !== null ? "Your real spend" : !auto ? "Your daily spend" : !tuned.n ? "Rough guess, not tested"
+        : tuned.error ? `Tuned on ${tuned.n} ads, typically ${tuned.error.toFixed(1)}x off` : `Tuned on ${tuned.n} of 5 ads needed to test it`;
+      note.textContent = (auto ? "Guessed from run time, copies and advertiser size." : real !== null ? "Spend is the figure you entered." : "Calculated from your daily spend.")
+        + (examples ? " CPM, CTR and order rate are example numbers." : "") + " Not Meta's real figures.";
       const show = (v, text) => (v !== null ? text(v) : !ad.days ? "No run dates" : !price ? "Add price" : "Check numbers");
       const rs = (v) => "₹" + n(v);
+      // Sales stack more guesses on top of spend, so their range is wider.
+      const range = (v, text, factor) => (auto && v !== null ? `${text(v / factor)} to ${text(v * factor)}` : "");
       tiles.replaceChildren(...[
-        ["Spend per day", show(r.perDay, rs)], ["Total spend", show(r.spend, rs)], ["Views", show(r.views, n)],
-        ["Orders", show(r.orders, n)], ["Revenue", show(r.revenue, rs)], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
-        ["Clicks", show(r.clicks, n)], ["Cost per click", show(r.cpc, (v) => "₹" + v.toFixed(2))], ["Cost per order", show(r.cpa, rs)],
-      ].map(([k, v]) => { const t = el("div", k, "tile"); t.append(el("b", v)); return t; }));
+        ["Spend per day", show(r.perDay, rs), range(r.perDay, rs, tuned.factor)], ["Total spend", show(r.spend, rs), range(r.spend, rs, tuned.factor)],
+        ["Views", show(r.views, n), range(r.views, n, tuned.factor)],
+        [whatsapp ? "Enquiries" : "Orders", show(r.orders, n), range(r.orders, n, tuned.factor * 2)], ["Revenue", show(r.revenue, rs), range(r.revenue, rs, tuned.factor * 2)], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
+        ["Clicks", show(r.clicks, n), range(r.clicks, n, tuned.factor * 1.3)], ["Cost per click", show(r.cpc, (v) => "₹" + v.toFixed(2))], [whatsapp ? "Cost per enquiry" : "Cost per order", show(r.cpa, rs)],
+      ].filter(([k]) => !whatsapp || !/^(Revenue|ROAS)$/.test(k)).map(([k, v, span]) => { const t = el("div", k, "tile"); t.append(el("b", v)); if (span) t.append(el("small", span)); return t; }));
       chips.replaceChildren(...[
         ad.days && `${ad.days} days running`, ad.variants && `${ad.variants} ads with this creative`,
         ad.activeAds && `${ad.activeAds.toLocaleString("en-IN")} ads by this advertiser`,
         price && priceFrom && `₹${price.toLocaleString("en-IN")} price from ${priceFrom}`,
         site.reviews && `${site.reviews.toLocaleString("en-IN")} reviews on website`,
-        site.platform && `${site.platform} store`, site.pixel && "Meta Pixel on website",
+        site.platform && `${site.platform} store`, site.pixel && "Meta Pixel on website", whatsapp && "WhatsApp ad",
       ].filter(Boolean).map((t) => el("span", t, "chip")));
     };
 
@@ -100,6 +108,20 @@
     }
     const priceInput = field("Product price, this ad (₹)", price, (v) => { price = v; priceFrom = null; });
 
+    const teach = el("details"), teachLabel = el("label", "Real total spend, all copies (₹)"), teachInput = el("input");
+    Object.assign(teachInput, { type: "number", min: "0", step: "any", value: realAds[ad.id]?.spend ?? "", disabled: !ad.days });
+    teachInput.addEventListener("change", async () => {
+      const spend = +teachInput.value, latest = await load("realAds");
+      if (spend > 0) latest[ad.id] = { days: ad.days, variants: ad.variants, activeAds: ad.activeAds, spend }; else delete latest[ad.id];
+      for (const k of Object.keys(realAds)) delete realAds[k];
+      Object.assign(realAds, latest);
+      await store(latest, "realAds");
+      draw();
+    });
+    teachLabel.append(teachInput);
+    teach.append(el("summary", "Is this your ad? Improve accuracy"),
+      el("p", "Enter its lifetime spend from Ads Manager. It tunes the estimates for all other ads and stays in your browser.", "note"), teachLabel);
+
     const dl = el("dl"), known = (v) => (v === null ? "Not found on this card" : String(v)), s = signs(ad);
     for (const [k, v] of [
       ["Advertiser", known(ad.advertiser)], ["Status", known(ad.status)], ["Started", known(day(ad.start))],
@@ -110,7 +132,7 @@
     details.append(el("summary", "Ad details"), dl);
 
     const check = el("button", "Check website"), keep = el("button", "Save ad", "plain");
-    check.disabled = !ad.url;
+    check.disabled = !ad.url || whatsapp;
     check.addEventListener("click", async () => {
       check.disabled = true; status.textContent = "Checking website…";
       let res;
@@ -125,11 +147,12 @@
     });
     keep.addEventListener("click", () => save({ ...ad, price, reviews: site.reviews, platform: site.platform }, keep));
     actions.append(check, keep);
+    if (ad.creative) actions.append(Object.assign(el("a", "Open image/video"), { href: ad.creative, target: "_blank", rel: "noopener noreferrer" }));
 
     draw();
     box.append(head, note, tiles, chips,
       el("p", s.known ? `Scaling signs: ${s.met.length} of ${s.known}${s.met.length ? " (" + s.met.join(", ") + ")" : ""}` : "Scaling signs: not enough data"),
-      actions, status, form, details);
+      actions, status, teach, form, details);
     return box;
   }
 
@@ -147,9 +170,9 @@
       const open = root.querySelector(".panel");
       if (open) open.remove();
       else {
-        const assumptions = await load();
+        const [assumptions, realAds] = [await load(), await load("realAds")];
         if (root.querySelector(".panel")) return; // double click
-        root.append(panel(AdExtract.read(AdExtract.cardOf(idEl)), assumptions));
+        root.append(panel(AdExtract.read(AdExtract.cardOf(idEl)), assumptions, realAds));
       }
       button.textContent = open ? "Show ad analysis" : "Hide ad analysis";
       button.setAttribute("aria-expanded", String(!open));

@@ -1,19 +1,50 @@
-// Arithmetic on the user's own assumptions. Not a measurement and not a trained model.
+// Rough estimates. The weights below are hand-picked and UNTESTED against real spend.
+// Replace them with trained ones from packages/model before charging anyone for this.
 const Scenario = (() => {
   const FIELDS = [
-    ["daily", "Daily spend per ad (₹)", 1e7],
+    ["daily", "Daily spend per ad (₹), blank = automatic", 1e7],
     ["cpm", "CPM: cost per 1,000 views (₹)", 1e5],
     ["ctr", "CTR: clicks per 100 views (%)", 100],
     ["cvr", "Orders per 100 clicks (%)", 100],
   ];
-  // Round example values so results show at once. Not measured, not benchmarks; the panel says so.
-  const EXAMPLES = { daily: 500, cpm: 100, ctr: 1, cvr: 2 };
+  // Round example values. Not measured, not benchmarks; the panel says so.
+  const EXAMPLES = { cpm: 100, ctr: 1, cvr: 2 };
   const valid = (v, max) => Number.isFinite(v) && v > 0 && v <= max;
 
+  const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
+
+  // More copies, a longer run and a bigger advertiser each suggest more spend.
+  // Covers all copies of the creative together. Null when the run time is unknown.
+  function autoPerDay({ days, variants, activeAds }) {
+    if (!days) return null;
+    return 500 * (variants ?? 1) ** 0.8 * clamp((days / 14) ** 0.3, 0.5, 2)
+      * (activeAds ? clamp((activeAds / 20) ** 0.2, 0.6, 2) : 1);
+  }
+
+  const quantile = (values, q) => {
+    const s = [...values].sort((x, y) => x - y), at = (s.length - 1) * q, i = Math.floor(at);
+    return s[i] + ((s[i + 1] ?? s[i]) - s[i]) * (at - i);
+  };
+
+  // Learns one correction from ads whose real spend the user entered. With few ads it moves only part way.
+  // From 5 ads on, `error` is measured by predicting each ad from the others.
+  function tune(samples) {
+    const logs = samples.filter((s) => valid(s.spend, 1e10) && autoPerDay(s)).map((s) => Math.log(s.spend / s.days / autoPerDay(s)));
+    const shift = (v) => quantile(v, 0.5) * v.length / (v.length + 2);
+    const n = logs.length;
+    if (!n) return { n, scale: 1, factor: 3, error: null };
+    if (n < 5) return { n, scale: Math.exp(shift(logs)), factor: 3, error: null };
+    const errors = logs.map((v, i) => Math.abs(v - shift(logs.filter((_, j) => j !== i))));
+    return { n, scale: Math.exp(shift(logs)), factor: clamp(Math.exp(quantile(errors, 0.8)), 1.3, 10), error: Math.exp(quantile(errors, 0.5)) };
+  }
+
   // Returns null for any result whose inputs are missing.
-  function calculate({ days, variants }, a, price) {
+  function calculate(ad, a, price, scale = 1, realSpend = null) {
+    const { days, variants } = ad;
     const ok = Object.fromEntries(FIELDS.map(([k, , max]) => [k, valid(a[k], max)]));
-    const perDay = ok.daily ? a.daily * (variants ?? 1) : null;
+    const auto = autoPerDay(ad);
+    const perDay = valid(realSpend, 1e10) && days ? realSpend / days
+      : ok.daily ? a.daily * (variants ?? 1) : auto === null ? null : auto * scale;
     const spend = perDay !== null && days ? perDay * days : null;
     const views = spend !== null && ok.cpm ? (spend / a.cpm) * 1000 : null;
     const clicks = views !== null && ok.ctr ? views * (a.ctr / 100) : null;
@@ -29,5 +60,5 @@ const Scenario = (() => {
     if (n >= 99999.5) return trim(n / 1e5) + " L";
     return Math.round(n).toLocaleString("en-IN");
   }
-  return { FIELDS, EXAMPLES, calculate, indian };
+  return { FIELDS, EXAMPLES, autoPerDay, tune, calculate, indian };
 })();

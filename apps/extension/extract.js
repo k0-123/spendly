@@ -63,6 +63,16 @@ const AdExtract = (() => {
     return null;
   }
 
+  // The ad's own video or largest image, skipping the small profile picture. Blob videos can't be opened.
+  function creativeUrl(card) {
+    const video = card.querySelector("video");
+    const src = video && (video.currentSrc || video.src);
+    if (/^https:/.test(src || "")) return src;
+    const image = [...card.querySelectorAll("img")].filter((i) => i.naturalWidth >= 150 && /^https:/.test(i.src))
+      .sort((a, b) => b.naturalWidth * b.naturalHeight - a.naturalWidth * a.naturalHeight)[0];
+    return image ? image.src : null;
+  }
+
   function read(card, now = Date.now()) {
     const text = card.innerText;
     const range = text.match(new RegExp(`(${DATE})\\s*[-–]\\s*(${DATE})`));
@@ -86,6 +96,7 @@ const AdExtract = (() => {
       activeAds: results ? +results[1].replace(/,/g, "") : null,
       price: price ? +price[1].replace(/,/g, "") : null,
       url: landingUrl(card),
+      creative: creativeUrl(card),
     };
   }
 

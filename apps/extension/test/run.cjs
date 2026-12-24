@@ -20,6 +20,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
   try {
     await ctx.route("**/*", (r) => r.request().url().startsWith("https://www.facebook.com/")
       ? r.fulfill({ contentType: "text/html", body: page1 }) : r.request().url().startsWith("chrome-extension:") ? r.continue() : r.abort());
+    ctx.setDefaultTimeout(8000);
     const p = await ctx.newPage();
     const errors = []; p.on("pageerror", (e) => errors.push(e.message));
     await p.goto("https://www.facebook.com/ads/library/?view_all_page_id=1");
@@ -36,12 +37,12 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     const a = await p.locator(".panel").first().innerText();
     for (const s of ["Glow <b>Lab", "2026-08-12", "60", "42", "https://shop.example/serum", "3 of 3"]) assert(a.includes(s), s + "\n" + a);
     assert(!a.includes("fbclid"));
-    assert(a.includes("4 example numbers") && a.includes("₹90,000") && a.includes("₹1.17 L"), "results at once, labelled as examples\n" + a);
+    assert(a.includes("Rough guess, not tested") && a.includes("₹2,161") && a.includes("₹720 to ₹6,48") && a.includes("₹1.3 L"), "automatic, labelled, with a range\n" + a);
+    if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
     for (const [name, v] of [["Daily spend", 600], ["CPM", 100], ["CTR", 1], ["Orders per", 2], ["Product price", 649]]) await p.getByLabel(name).first().fill(String(v));
     const filled = await p.locator(".panel").first().innerText();
     // 600*3=1800/day; *60=1,08,000; /100*1000=10.8 L views; *1%*2%=216 orders; *649=1,40,184
-    for (const t of ["₹1,800", "₹1.08 L", "10.8 L", "216", "₹1.4 L", "1.3x", "Your numbers", "₹10.00", "₹500"]) assert(filled.includes(t), t + "\n" + filled);
-    if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
+    for (const t of ["₹1,800", "₹1.08 L", "10.8 L", "216", "₹1.4 L", "1.3x", "Your daily spend", "₹10.00", "₹500"]) assert(filled.includes(t), t + "\n" + filled);
     await p.getByRole("button", { name: "Save ad" }).click();
     await p.getByRole("button", { name: "Saved" }).waitFor();
     await facts(1); await p.getByText("Ad details").last().click(); const b = await p.locator(".panel").nth(1).innerText();
@@ -57,6 +58,30 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
       `<script type="application/ld+json">{bad<\/script><meta property="og:price:amount" content="20"><meta property="og:price:currency" content="USD">`,
     ].map((h) => StorePage.parse(h)));
     assert.deepEqual(facts2, [{ price: 1299, reviews: 35490, platform: "Shopify", pixel: null }, { price: null, reviews: null, platform: null, pixel: null }]);
+    await pg.addScriptTag({ path: path.join(src, "scenario.js") });
+    const order = await pg.evaluate(() => {
+      const f = (days, variants, activeAds) => Scenario.autoPerDay({ days, variants, activeAds });
+      return [f(22, 1, null) < f(22, 3, null), f(5, 1, null) < f(60, 1, null), f(22, 1, 5) < f(22, 1, 900), f(null, 3, 50) === null];
+    });
+    assert.deepEqual(order, [true, true, true, true]);
+    const tuned = await pg.evaluate(() => {
+      const ads = (n, off) => Array.from({ length: n }, (_, i) => {
+        const a = { days: 10 + i * 5, variants: 1 + (i % 4), activeAds: null };
+        return { ...a, spend: Scenario.autoPerDay(a) * a.days * off(i) };
+      });
+      return { none: Scenario.tune([]), one: Scenario.tune(ads(1, () => 8)), many: Scenario.tune(ads(20, () => 4)), noisy: Scenario.tune(ads(20, (i) => (i % 2 ? 9 : 1 / 9))), bad: Scenario.tune([{ days: 0, spend: 5 }]) };
+    });
+    assert.equal(tuned.none.scale, 1); assert.equal(tuned.bad.n, 0);
+    assert(tuned.one.scale > 1.5 && tuned.one.scale < 3 && tuned.one.error === null, "one ad only nudges");
+    assert(tuned.many.scale > 3 && tuned.many.error < 1.3, JSON.stringify(tuned.many));
+    assert(tuned.noisy.error > 5 && tuned.noisy.factor > 5, "unpredictable ads must report a large error");
+    await pg.addScriptTag({ path: path.join(src, "extract.js") });
+    const media = await pg.evaluate(() => {
+      const make = (h) => Object.assign(document.createElement("div"), { innerHTML: h });
+      const v = (h) => AdExtract.read(make("Library ID: 123456" + h));
+      return [v('<video src="https://cdn.example/a.mp4"></video>').creative, v('<video src="blob:https://x/1"></video>').creative, v('<a href="https://wa.me/911234567890">Chat</a>').url];
+    });
+    assert.deepEqual(media, ["https://cdn.example/a.mp4", null, "https://wa.me/911234567890"]);
     await pg.close();
     await p.getByRole("button", { name: "Check website" }).first().click();
     await p.getByText(/couldn't be reached|didn't return/).first().waitFor(); // shop.example doesn't exist: a clear message, no hang
@@ -67,6 +92,16 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     await p.evaluate(() => { document.querySelector(".c").firstElementChild.remove(); });
     await p.waitForTimeout(700);
     assert.equal(await p.getByRole("button", { name: /(Show|Hide) ad analysis/ }).count(), 4);
+    // Card 1 was closed when its bar was wiped above; open it again.
+    await p.getByRole("button", { name: "Show ad analysis" }).first().click();
+    await p.getByText("Change numbers").first().click();
+    await p.getByLabel(/blank = automatic/).first().fill("");
+    await p.getByText("Is this your ad?").first().click();
+    await p.getByLabel(/Real total spend/).first().fill("600000"); await p.getByLabel(/Real total spend/).first().press("Tab");
+    await p.getByText("Your real spend").waitFor();
+    assert((await p.locator(".panel").first().innerText()).includes("₹10,000"));
+    await p.getByRole("button", { name: "Hide ad analysis" }).nth(1).click(); await p.getByRole("button", { name: "Show ad analysis" }).first().click();
+    await p.getByText("Tuned on 1 of 5 ads needed to test it").waitFor();
     const m = await ctx.newPage();
     await m.goto("chrome://extensions");
     const id = await m.evaluate(() => new Promise((r) => chrome.developerPrivate.getExtensionsInfo({}, (x) => r(x[0].id))));
