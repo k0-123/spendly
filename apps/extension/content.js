@@ -63,17 +63,25 @@
     try { await chrome.storage.local.set({ [key]: assumptions }); } catch { /* used for this panel only */ }
   }
 
-  function panel(ad, saved, realAds, onTotal) {
-    const site = { price: null, reviews: null, platform: null, pixel: null };
+  // Remembers which country filters this ad was seen under, on this computer only.
+  async function seenIn(id) {
+    const key = "seen:" + id, seen = await load(key), code = Places.filter(location.search);
+    if (code && !seen[code]) { seen[code] = day(Date.now()); await store(seen, key); }
+    return seen;
+  }
+
+  function panel(ad, saved, realAds, onTotal, seen) {
+    const site = { price: null, reviews: null, platform: null, pixel: null, places: null };
     let price = ad.price, priceFrom = price === null ? null : "ad";
     const box = el("div", "", "panel"), head = el("div", "", "head"), pill = el("span", "", "pill");
     const note = el("p", "", "note"), tiles = el("div", "", "tiles"), more = el("div", "", "tiles"), summary = el("div", "", "tiles"), sales = el("div", "", "sales"), chips = el("div", "", "chips");
-    const form = el("details"), storeFacts = el("dl"), pills = [pill, el("span", "", "pill")], status = el("p", "", "note"), actions = el("div", "", "actions");
+    const form = el("details"), storeFacts = el("dl"), named = el("dl"), pills = [pill, el("span", "", "pill")], status = el("p", "", "note"), actions = el("div", "", "actions");
     status.setAttribute("role", "status");
     head.append(el("strong", "Spend overview"), pill);
 
     const found = Insights.read(ad), leads = found.goal === "Leads";
     const whatsapp = /^https?:\/\/([a-z]+\.)?(wa\.me|whatsapp\.com)\//.test(ad.url ?? "");
+    const where = Places.find(ad.text ?? ""), countries = Object.keys(seen);
     const rows = (dl, items, empty) => dl.replaceChildren(...items.flatMap(([k, v]) => [el("dt", k), el("dd", v || empty)]));
     const asksContact = whatsapp || leads || found.goal === "Messages";
     const kind = asksContact ? "contact" : "sales", similar = () => Scenario.alike(Object.values(realAds), kind);
@@ -112,7 +120,10 @@
       ].filter(([k]) => !asksContact || !/^(Revenue|ROAS)$/.test(k)).map(tile));
       rows(storeFacts, [["Price", price && `₹${price.toLocaleString("en-IN")}${priceFrom ? " from " + priceFrom : ""}`], ["Reviews", site.reviews?.toLocaleString("en-IN")],
         ["Store type", site.platform], ["Meta Pixel", site.pixel && "Yes"], ["Landing page", ad.url]], "Not found yet");
+      const onSite = site.places?.length ? site.places.join(", ") : null;
+      rows(named, [["Places", where.places.join(", ")], ["Address", where.address], ["On the website", onSite]], "None found");
       chips.replaceChildren(...[
+        countries.length && "Seen in " + countries.map(Places.country).join(", "), where.places.length && "Mentions " + where.places.slice(0, 2).join(", "),
         ad.days && `${ad.days} days running`, ad.variants && `${ad.variants} ads with this creative`,
         ad.activeAds && `${ad.activeAds.toLocaleString("en-IN")} ads by this advertiser`,
         price && priceFrom && `₹${price.toLocaleString("en-IN")} price from ${priceFrom}`,
@@ -184,9 +195,9 @@
       let res;
       try { res = await chrome.runtime.sendMessage({ type: "read-page", url: ad.url }); } catch { res = { error: "Refresh this page and try again" }; }
       if (res?.html) {
-        Object.assign(site, StorePage.parse(res.html));
+        Object.assign(site, StorePage.parse(res.html), { places: Places.find(StorePage.about(res.html)).places });
         if (site.price !== null && (price === null || priceFrom === "ad")) { price = site.price; priceFrom = "website"; priceInput.value = price; }
-        status.textContent = Object.values(site).some((v) => v !== null) ? "Website checked." : "The website doesn't publish price or review data we can read.";
+        status.textContent = Object.values(site).some((v) => v !== null && v.length !== 0) ? "Website checked." : "The website doesn't publish price or review data we can read.";
         draw();
       } else status.textContent = res?.error ?? "The website couldn't be checked";
       check.disabled = false;
@@ -216,6 +227,13 @@
     });
     pane("Performance", more, el("p", "Estimates, not Meta's figures. CPM and CTR are the same for every ad until you change them.", "note"), form);
     pane("Audience", el("h3", "Audience ideas to test"), el("p", "Suggestions from the ad's words. Not the targeting this advertiser used, which Meta doesn't publish here.", "note"), ideas);
+    const checks = el("div", "", "chips");
+    checks.append(...Places.COUNTRIES.filter((c) => !seen[c]).map((c) => Object.assign(el("a", Places.country(c), "chip"), { href: Places.link(ad.id, c), target: "_blank", rel: "noopener noreferrer" })));
+    pane("Location", el("h3", "Countries"), el("span", "Real, from Meta's country filter", "real"),
+      el("p", countries.length ? countries.map(Places.country).join(", ") : "Choose one country in the Ad Library filter, then open this ad again."),
+      el("p", "Check another country. If the ad appears there, it's added here the next time you open it.", "note"), checks,
+      el("h3", "Places named in the ad"), el("span", "From the ad's text, not its targeting", "est"), named,
+      el("p", "Meta doesn't publish the city or area an ad targets.", "note"));
     pane("Campaign", el("span", "Our reading of the ad, not from Meta", "est"), idl, el("p", signText), el("p", "Meta doesn't publish an ad's real budget or bid strategy, so they aren't shown.", "note"), compare, ranking, el("h3", "Ad details"), el("span", "Real, from Meta", "real"), dl);
     pane("Store", el("p", "Price, reviews and store type are real when they come from the ad or website.", "note"), storeFacts, check, status);
     pane("Accuracy", teach);
@@ -253,12 +271,15 @@
       if (open) open.remove();
       else {
         const [assumptions, realAds] = [await load(), await load("realAds")];
+        const ad = AdExtract.read(AdExtract.cardOf(idEl)), seen = await seenIn(ad.id);
         if (root.querySelector(".panel")) return; // double click
-        root.append(panel(AdExtract.read(AdExtract.cardOf(idEl)), assumptions, realAds, (t) => { total.textContent = t; }));
+        root.append(panel(ad, assumptions, realAds, (t) => { total.textContent = t; }, seen));
       }
       label.data = open ? "Show ad analysis" : "Hide ad analysis";
       button.setAttribute("aria-expanded", String(!open));
     });
+    // The user opened a country check for this ad: finding it here is the answer.
+    if (new URLSearchParams(location.search).get("q") === id) seenIn(id);
     AdExtract.placeOnTop(host, idEl);
     bars.set(idEl, { host, id });
   }

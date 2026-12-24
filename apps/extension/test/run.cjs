@@ -5,7 +5,7 @@ const card = (id, dates, extra = "") => `<div class="c"><div class="box"><div><s
   <div>${dates}</div>${extra}<a href="https://www.facebook.com/glow/"><span>Glow &lt;b&gt;Lab</span></a><div>Sponsored</div>
   <a href="https://l.facebook.com/l.php?u=${encodeURIComponent("https://shop.example/serum?fbclid=1")}">Shop now</a></div></div>`;
 const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;font:14px sans-serif;background:#eee;padding:16px;align-items:start}.box{background:#fff;border-radius:8px;padding:16px;box-shadow:0 0 2px #999}</style><body><div role="main"><div>~42 results</div><div id="grid">
-  ${card("111111111", "12 Aug 2026 - 10 Oct 2026", "<div>3 ads use this creative and text</div><div>Serum ₹649</div>")}
+  ${card("111111111", "12 Aug 2026 - 10 Oct 2026", "<div>3 ads use this creative and text</div><div>Serum ₹649. Free delivery in Mumbai</div>")}
   ${card("222222222", "Started running on Dec 1, 2026")}${card("333333333", "Unreadable date")}</div></div></body>`;
 (async () => {
   const src = path.resolve(__dirname, ".."), ext = fs.mkdtempSync(path.join(os.tmpdir(), "alf-ext-"));
@@ -118,6 +118,11 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     assert(ins[0].fatigue.startsWith("Medium") && ins[0].whyStopped === null && ins[0].interests[0].startsWith("Skin care") && ins[0].states === null);
     assert(ins[1].fatigue === null && ins[1].whyStopped.includes("poor test") && ins[1].states.includes("Maharashtra"));
     assert.deepEqual(ins[3], [2, 1]);
+    await pg.addScriptTag({ path: path.join(src, "places.js") });
+    const spots = await pg.evaluate(() => [Places.find("2 BHK in Navi Mumbai, near PUNE\n📍 Tonk Road, Jaipur"), Places.find("Goat milk soap. Kotak offer"), Places.find("अब जयपुर में"),
+      Places.filter("?country=AE&q=1"), Places.filter("?country=ALL"), Places.filter("?country=IN&id=5"),
+      Places.find(StorePage.about('<title>Homes in Dubai Marina</title><script>{"addressLocality":"Sharjah"}<\/script>')).places]);
+    assert.deepEqual(spots, [{ places: ["Navi Mumbai", "Pune", "Jaipur"], address: "Tonk Road, Jaipur" }, { places: [], address: null }, { places: ["Jaipur"], address: null }, "AE", null, null, ["Dubai Marina", "Sharjah"]]);
     await pg.addScriptTag({ path: path.join(src, "extract.js") });
     const media = await pg.evaluate(() => {
       const make = (h) => Object.assign(document.createElement("div"), { innerHTML: h });
@@ -126,6 +131,15 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     });
     assert.deepEqual(media, ["https://cdn.example/a.mp4", null, "https://wa.me/911234567890"]);
     await pg.close();
+    // Opening the UAE check for ad 1 records UAE for ad 1 alone, and an unfiltered page records nothing.
+    assert((await insights(0, "Location")).includes("Choose one country")); await p.keyboard.press("Escape");
+    const v = await ctx.newPage(); await v.goto("https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=AE&q=111111111&search_type=keyword_unordered");
+    await v.getByRole("button", { name: "Show ad analysis" }).first().click(); await v.getByText("Seen in United Arab Emirates").waitFor();
+    await v.getByRole("button", { name: "Full ad insights" }).click(); await v.getByRole("tab", { name: "Location" }).click();
+    const loc = await v.locator("dialog[open]").innerText();
+    assert(loc.includes("Real, from Meta's country filter") && loc.includes("India") && loc.includes("Mumbai"), loc);
+    if (process.argv[4]) await v.screenshot({ path: process.argv[4] });
+    await v.close();
     await insights(0, "Store"); await drawer.getByRole("button", { name: "Check website" }).click();
     await drawer.getByText(/couldn't be reached|didn't return/).waitFor(); await p.keyboard.press("Escape"); // shop.example doesn't exist: a clear message, no hang
     await p.evaluate((h) => document.getElementById("grid").insertAdjacentHTML("beforeend", h), card("444444444", "Started running on 5 Dec 2026"));

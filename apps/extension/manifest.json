@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AdLens (test build)",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "Estimated spend, views and results for an ad you click in the Meta Ad Library. Not affiliated with Meta.",
   "permissions": [
     "storage"
@@ -19,6 +19,7 @@
         "scenario.js",
         "store.js",
         "insights.js",
+        "places.js",
         "content.js"
       ],
       "run_at": "document_idle"

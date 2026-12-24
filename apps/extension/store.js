@@ -31,5 +31,11 @@ const StorePage = (() => {
     const pixel = /connect\.facebook\.net\/[^"']*fbevents\.js|fbq\(\s*["']init/.test(html) || null;
     return { price, reviews, platform, pixel };
   }
-  return { parse };
+  // The page's title, description and postal address: where a business says it is.
+  function about(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const address = [...html.matchAll(/"address(?:Locality|Region)"\s*:\s*"([^"]{2,60})"/g)].map((m) => m[1]);
+    return [doc.title, doc.querySelector('meta[name="description"]')?.content, ...address].filter(Boolean).join("\n");
+  }
+  return { parse, about };
 })();
