@@ -81,7 +81,8 @@
         ["Spend per day", show(r.perDay, rs), range(r.perDay, rs, tuned.factor)], ["Total spend", show(r.spend, rs), range(r.spend, rs, tuned.factor)],
         ["Views", show(r.views, n), range(r.views, n, tuned.factor)],
         [leads ? "Leads" : whatsapp ? "Enquiries" : "Orders", show(r.orders, n), range(r.orders, n, tuned.factor * 2)], ["Revenue", show(r.revenue, rs), range(r.revenue, rs, tuned.factor * 2)], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
-        ["Clicks", show(r.clicks, n), range(r.clicks, n, tuned.factor * 1.3)], ["Cost per click", show(r.cpc, (v) => "₹" + v.toFixed(2))], [leads ? "Cost per lead" : whatsapp ? "Cost per enquiry" : "Cost per order", show(r.cpa, rs)],
+        ["Clicks", show(r.clicks, n), range(r.clicks, n, tuned.factor * 1.3)], ["Reach (people)", show(r.reach, n), range(r.reach, n, tuned.factor * 1.3)], ["CPM", show(assumptions.cpm || null, rs)], ["CTR", show(assumptions.ctr || null, (v) => v + "%")],
+        ["Cost per click", show(r.cpc, (v) => "₹" + v.toFixed(2))], [leads ? "Cost per lead" : whatsapp ? "Cost per enquiry" : "Cost per order", show(r.cpa, rs)],
       ].filter(([k]) => !(whatsapp || leads) || !/^(Revenue|ROAS)$/.test(k)).map(([k, v, span]) => { const t = el("div", k, "tile"); t.append(el("b", v)); if (span) t.append(el("small", span)); return t; }));
       chips.replaceChildren(...[
         ad.days && `${ad.days} days running`, ad.variants && `${ad.variants} ads with this creative`,
@@ -125,9 +126,13 @@
 
     const insights = el("details"), idl = el("dl"), compare = el("button", "Compare this brand's ads on this page", "plain"), ranking = el("ol");
     for (const [k, v] of [
-      ["Likely goal", found.goal && found.goal + " (from the button)"], ["Stage", found.stage], ["Format", ad.format],
+      ["Likely goal", found.goal && found.goal + " (from the button)"], ["Stage", found.stage], ["Fatigue", found.fatigue ?? "Not applicable"], ...(found.whyStopped ? [["Why it stopped", found.whyStopped]] : []), ["Format", ad.format],
       ["Offer in ad", found.offers.join(", ")], ["Ad language", found.language], ["Speaks to", found.audience.length && found.audience.join(", ") + " (words in the ad)"],
     ]) idl.append(el("dt", k), el("dd", v || "Not found in the ad"));
+    const ideas = el("dl");
+    for (const [k, v] of [
+      ["Who", found.audience.join(", ")], ["Interests", found.interests.join("; ")], ["States", found.states && found.states + " (from language)"],
+    ]) ideas.append(el("dt", k), el("dd", v || "No clue in the ad"));
     compare.disabled = !ad.advertiser;
     compare.addEventListener("click", () => {
       const ads = Insights.rank(AdExtract.idElements(document.body).map((e) => AdExtract.read(AdExtract.cardOf(e)))
@@ -136,8 +141,8 @@
         el("li", `${a.id}${a.id === ad.id ? " (this ad)" : ""}: ${a.days} days, ${a.variants ?? 1} ${a.variants > 1 ? "copies" : "copy"}${i === 0 && ads.length > 1 ? ". Likely winner" : ""}`)));
       if (!ads.length) ranking.replaceChildren(el("li", "No ads with readable dates"));
     });
-    insights.append(el("summary", "Full ad insights"), idl, compare, ranking,
-      el("p", "Clues from the ad itself. Meta doesn't show its targeting, budget or video watch rates here.", "note"));
+    insights.append(el("summary", "Full ad insights"), idl, el("strong", "Audience ideas to test"), el("p", "Suggestions from the ad's words. Not the targeting this advertiser used.", "note"), ideas, compare, ranking,
+      el("p", "Clues from the ad itself. Meta doesn't publish its targeting, likes or video watch rates here.", "note"));
 
     const dl = el("dl"), known = (v) => (v === null ? "Not found on this card" : String(v)), s = signs(ad);
     for (const [k, v] of [

@@ -37,7 +37,7 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
     const a = await p.locator(".panel").first().innerText();
     for (const s of ["Glow <b>Lab", "2026-08-12", "60", "42", "https://shop.example/serum", "3 of 3"]) assert(a.includes(s), s + "\n" + a);
     assert(!a.includes("fbclid"));
-    assert(a.includes("Rough guess, not tested") && a.includes("₹2,161") && a.includes("₹720 to ₹6,48") && a.includes("₹1.3 L"), "automatic, labelled, with a range\n" + a);
+    assert(a.includes("Rough guess, not tested") && a.includes("₹2,161") && a.includes("₹720 to ₹6,48") && a.includes("₹1.3 L") && a.includes("6.48 L"), "automatic, labelled, with a range\n" + a);
     if (process.argv[2]) await p.screenshot({ path: process.argv[2] });
     for (const [name, v] of [["Daily spend", 600], ["CPM", 100], ["CTR", 1], ["Orders per", 2], ["Product price", 649]]) await p.getByLabel(name).first().fill(String(v));
     const filled = await p.locator(".panel").first().innerText();
@@ -83,7 +83,9 @@ const page1 = `<!doctype html><meta charset="utf-8"><style>#grid{display:grid;gr
       Insights.rank([{ id: 1, days: 5 }, { id: 2, days: 40, variants: 3 }, { id: 3, days: null }]).map((a) => a.id)]);
     assert.deepEqual([ins[0].goal, ins[0].offers, ins[0].audience, ins[0].language], ["Sales", ["Flat 50% off", "free shipping"], ["Women"], "English or Roman script"]);
     assert(ins[0].stage.startsWith("Likely scaling") && ins[1].stage.startsWith("Stopped after 3") && ins[1].goal === "Leads" && ins[1].language === "Hindi or Marathi");
-    assert.deepEqual(ins[2], { goal: null, stage: null, offers: [], language: null, audience: [] });
+    assert.deepEqual(ins[2], { goal: null, stage: null, offers: [], language: null, fatigue: null, whyStopped: null, interests: [], states: null, audience: [] });
+    assert(ins[0].fatigue.startsWith("Medium") && ins[0].whyStopped === null && ins[0].interests[0].startsWith("Skin care") && ins[0].states === null);
+    assert(ins[1].fatigue === null && ins[1].whyStopped.includes("poor test") && ins[1].states.includes("Maharashtra"));
     assert.deepEqual(ins[3], [2, 1]);
     await pg.addScriptTag({ path: path.join(src, "extract.js") });
     const media = await pg.evaluate(() => {

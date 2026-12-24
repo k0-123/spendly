@@ -6,9 +6,10 @@ const Scenario = (() => {
     ["cpm", "CPM: cost per 1,000 views (₹)", 1e5],
     ["ctr", "CTR: clicks per 100 views (%)", 100],
     ["cvr", "Orders per 100 clicks (%)", 100],
+    ["frequency", "Times each person sees it", 50],
   ];
   // Round example values. Not measured, not benchmarks; the panel says so.
-  const EXAMPLES = { cpm: 100, ctr: 1, cvr: 2 };
+  const EXAMPLES = { cpm: 100, ctr: 1, cvr: 2, frequency: 2 };
   const valid = (v, max) => Number.isFinite(v) && v > 0 && v <= max;
 
   const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
@@ -50,7 +51,7 @@ const Scenario = (() => {
     const clicks = views !== null && ok.ctr ? views * (a.ctr / 100) : null;
     const orders = clicks !== null && ok.cvr ? clicks * (a.cvr / 100) : null;
     const revenue = orders !== null && valid(price, 1e8) ? orders * price : null;
-    return { perDay, spend, views, clicks, orders, revenue,
+    return { perDay, spend, views, clicks, reach: views !== null && ok.frequency ? views / a.frequency : null, orders, revenue,
       cpc: clicks ? spend / clicks : null, cpa: orders ? spend / orders : null, roas: revenue === null ? null : revenue / spend };
   }
 

@@ -17,6 +17,27 @@ const Insights = (() => {
   const OFFERS = [/(?:flat |up ?to |extra )?\d{1,2}% ?(?:off|discount)/i, /buy \d+,? get \d+(?: free)?/i, /free (?:shipping|delivery|gift|trial|sample)s?/i,
     /(?:cash on delivery|\bCOD\b)/i, /(?:limited time|ends (?:today|tonight|soon)|last chance)/i];
 
+  const INTERESTS = [[/\b(skin ?care|serum|face ?wash|moisturi[sz]er|sunscreen|acne)\b/i, "Skin care, beauty, cosmetics"], [/\b(hair ?(oil|fall|care|growth)?|shampoo)\b/i, "Hair care, beauty salons"],
+    [/\b(protein|gym|workout|weight loss|fitness)\b/i, "Fitness, gyms, healthy eating"], [/\b(saree|kurti|dress|fashion|jeans|t-?shirts?|shoes|sneakers)\b/i, "Online shopping, fashion, clothing"],
+    [/\b(course|exam|coaching|classes|neet|jee|upsc)\b/i, "Education, online learning, exam preparation"], [/\b(flat|apartment|villa|bhk|real estate)\b/i, "Property, home loans, real estate"],
+    [/\b(loan|insurance|invest|mutual fund|credit card)\b/i, "Personal finance, investing"], [/\b(baby|babies|toddler|diapers?)\b/i, "Parenting, baby products"],
+    [/\b(sofa|mattress|decor|furniture|kitchen)\b/i, "Home decor, furniture, kitchen"], [/\b(travel|hotel|tour|trip|holiday)\b/i, "Travel, holidays, hotels"]];
+  const STATES = { "Hindi or Marathi": "Uttar Pradesh, Bihar, Madhya Pradesh, Rajasthan, Maharashtra", "Bengali or Assamese": "West Bengal, Assam, Tripura", Punjabi: "Punjab", Gujarati: "Gujarat", Odia: "Odisha",
+    Tamil: "Tamil Nadu, Puducherry", Telugu: "Telangana, Andhra Pradesh", Kannada: "Karnataka", Malayalam: "Kerala" };
+
+  function fatigue({ status, days, variants }) {
+    if (!days || status === "Inactive") return null;
+    const n = variants ?? 1;
+    if (days >= 45 && n < 3) return "Higher risk: long run with few copies";
+    if (days >= 21 && n < 3) return "Medium risk: check for a fresh version";
+    return "Lower risk";
+  }
+
+  function whyStopped({ status, days }) {
+    if (status !== "Inactive" || !days) return null;
+    return days < 7 ? "Possible reasons: poor test results, or a short offer" : days < 30 ? "Possible reasons: results dropped, offer ended or stock ran out" : "Possible reasons: ad fatigue, replaced by a new version, or season ended";
+  }
+
   function stage({ status, days, variants }) {
     if (!days) return null;
     if (status === "Inactive") return days < 7 ? `Stopped after ${days} days (often a test that didn't work)` : `Stopped after ${days} days`;
@@ -34,6 +55,10 @@ const Insights = (() => {
       stage: stage(ad),
       offers: OFFERS.map((re) => text.match(re)?.[0]).filter(Boolean),
       language: script[1] >= 10 ? script[0] : /[a-z]{3}/i.test(text) ? "English or Roman script" : null,
+      fatigue: fatigue(ad),
+      whyStopped: whyStopped(ad),
+      interests: INTERESTS.filter(([re]) => re.test(text)).map(([, names]) => names),
+      states: STATES[script[1] >= 10 ? script[0] : ""] ?? null,
       audience: AUDIENCES.filter(([, re]) => re.test(text)).map(([name]) => name),
     };
   }
