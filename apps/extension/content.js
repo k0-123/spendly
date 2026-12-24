@@ -10,8 +10,14 @@
     .panel { margin-top: 6px; padding: 12px; border: 1px solid #cfd8d3; border-radius: 8px; background: #fff; color: #17231d; }
     dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 0 0 10px; }
     dt { color: #55655c; } dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-    .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 10px; }
-    .tile { padding: 8px 10px; border-radius: 6px; background: #eef5f1; } .tile b { display: block; font-size: 17px; }
+    .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 14px; }
+    .pill { padding: 2px 9px; border-radius: 99px; background: #fdf1d8; color: #6b4700; font-size: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+    .chip { padding: 3px 9px; border: 1px solid #9dbdad; border-radius: 99px; font-size: 12px; }
+    .actions { display: flex; gap: 8px; margin: 0 0 8px; } .plain { background: #fff; color: #0b6e4f; box-shadow: inset 0 0 0 1px #0b6e4f; }
+    button:disabled { opacity: .5; cursor: default; } .note:empty { display: none; }
+    .tile { padding: 7px 9px; border-radius: 6px; background: #eef5f1; font-size: 12px; } .tile b { display: block; font-size: 15px; overflow-wrap: anywhere; }
     details { margin: 0 0 12px; } summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
     label { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 6px 0; }
     input { width: 90px; font: inherit; padding: 5px 7px; border: 1px solid #8a9a91; border-radius: 5px; background: #fff; color: #17231d; }
@@ -46,60 +52,84 @@
     try { await chrome.storage.local.set({ assumptions }); } catch { /* used for this panel only */ }
   }
 
-  function scenario(ad, saved) {
+  function panel(ad, saved) {
     const assumptions = { ...Scenario.EXAMPLES, ...saved };
-    const note = el("p", "", "note");
-    const box = el("div"), tiles = el("div", "", "tiles"), form = el("details");
-    let price = ad.price;
+    const site = { price: null, reviews: null, platform: null, pixel: null };
+    let price = ad.price, priceFrom = price === null ? null : "ad";
+    const box = el("div", "", "panel"), head = el("div", "", "head"), pill = el("span", "", "pill");
+    const note = el("p", "", "note"), tiles = el("div", "", "tiles"), chips = el("div", "", "chips");
+    const form = el("details"), details = el("details"), status = el("p", "", "note"), actions = el("div", "", "actions");
+    status.setAttribute("role", "status");
+    head.append(el("strong", "What-if overview"), pill);
+
     const draw = () => {
-      const examples = Scenario.FIELDS.filter(([k]) => !(k in saved)).length;
-      note.textContent = "What-if result, not this ad's real data. " + (examples
-        ? `Using ${examples} example number${examples > 1 ? "s" : ""}. Replace with yours below.` : "Using your numbers.");
       const r = Scenario.calculate(ad, assumptions, price), n = Scenario.indian;
+      const examples = Scenario.FIELDS.filter(([k]) => !(k in saved)).length;
+      pill.textContent = examples ? `${examples} example number${examples > 1 ? "s" : ""}` : "Your numbers";
+      note.textContent = "Calculated from the numbers below, not this ad's real spend or sales.";
       const show = (v, text) => (v !== null ? text(v) : !ad.days ? "No run dates" : !price ? "Add price" : "Check numbers");
+      const rs = (v) => "₹" + n(v);
       tiles.replaceChildren(...[
-        ["Spend per day", show(r.perDay, (v) => "₹" + n(v))], ["Total spend", show(r.spend, (v) => "₹" + n(v))],
-        ["Views", show(r.views, n)], ["Orders", show(r.orders, n)],
-        ["Revenue", show(r.revenue, (v) => "₹" + n(v))], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
+        ["Spend per day", show(r.perDay, rs)], ["Total spend", show(r.spend, rs)], ["Views", show(r.views, n)],
+        ["Orders", show(r.orders, n)], ["Revenue", show(r.revenue, rs)], ["ROAS", show(r.roas, (v) => v.toFixed(1) + "x")],
+        ["Clicks", show(r.clicks, n)], ["Cost per click", show(r.cpc, (v) => "₹" + v.toFixed(2))], ["Cost per order", show(r.cpa, rs)],
       ].map(([k, v]) => { const t = el("div", k, "tile"); t.append(el("b", v)); return t; }));
+      chips.replaceChildren(...[
+        ad.days && `${ad.days} days running`, ad.variants && `${ad.variants} ads with this creative`,
+        ad.activeAds && `${ad.activeAds.toLocaleString("en-IN")} ads by this advertiser`,
+        price && priceFrom && `₹${price.toLocaleString("en-IN")} price from ${priceFrom}`,
+        site.reviews && `${site.reviews.toLocaleString("en-IN")} reviews on website`,
+        site.platform && `${site.platform} store`, site.pixel && "Meta Pixel on website",
+      ].filter(Boolean).map((t) => el("span", t, "chip")));
     };
+
     const field = (name, value, onChange) => {
       const label = el("label", name), input = el("input");
       Object.assign(input, { type: "number", min: "0", step: "any", value: value ?? "" });
       input.addEventListener("input", () => { onChange(input.value === "" ? null : +input.value); draw(); });
       label.append(input); form.append(label);
+      return input;
     };
-    form.append(el("summary", "Your numbers"));
-    form.open = !price || Scenario.FIELDS.some(([k]) => !(k in saved));
+    form.append(el("summary", "Change numbers"));
     for (const [key, name] of Scenario.FIELDS) {
-      field(name, assumptions[key], (v) => { 
+      field(name, assumptions[key], (v) => {
         assumptions[key] = v;
         if (v === null) delete saved[key]; else saved[key] = v;
         store(saved);
       });
     }
-    field("Product price, this ad (₹)", price, (v) => { price = v; });
-    draw();
-    box.append(note, tiles, form);
-    return box;
-  }
+    const priceInput = field("Product price, this ad (₹)", price, (v) => { price = v; priceFrom = null; });
 
-  function panel(ad, assumptions) {
-    const box = el("div", "", "panel"), dl = el("dl");
-    const show = (v) => (v === null ? "Not found on this card" : String(v));
+    const dl = el("dl"), known = (v) => (v === null ? "Not found on this card" : String(v)), s = signs(ad);
     for (const [k, v] of [
-      ["Advertiser", show(ad.advertiser)], ["Status", show(ad.status)], ["Started", show(day(ad.start))],
-      ["Days running", show(ad.days)], ["Ads with this creative", show(ad.variants)],
+      ["Advertiser", known(ad.advertiser)], ["Status", known(ad.status)], ["Started", known(day(ad.start))],
+      ["Days running", known(ad.days)], ["Ads with this creative", known(ad.variants)],
       ["Advertiser's ads", ad.activeAds === null ? "Open the advertiser's page to see this" : String(ad.activeAds)],
-      ["Landing page", show(ad.url)],
+      ["Landing page", known(ad.url)],
     ]) dl.append(el("dt", k), el("dd", v));
-    const s = signs(ad);
-    const button = el("button", "Save ad");
-    button.addEventListener("click", () => save(ad, button));
-    box.append(dl,
+    details.append(el("summary", "Ad details"), dl);
+
+    const check = el("button", "Check website"), keep = el("button", "Save ad", "plain");
+    check.disabled = !ad.url;
+    check.addEventListener("click", async () => {
+      check.disabled = true; status.textContent = "Checking website…";
+      let res;
+      try { res = await chrome.runtime.sendMessage({ type: "read-page", url: ad.url }); } catch { res = { error: "Refresh this page and try again" }; }
+      if (res?.html) {
+        Object.assign(site, StorePage.parse(res.html));
+        if (site.price !== null && (price === null || priceFrom === "ad")) { price = site.price; priceFrom = "website"; priceInput.value = price; }
+        status.textContent = Object.values(site).some((v) => v !== null) ? "Website checked." : "The website doesn't publish price or review data we can read.";
+        draw();
+      } else status.textContent = res?.error ?? "The website couldn't be checked";
+      check.disabled = false;
+    });
+    keep.addEventListener("click", () => save({ ...ad, price, reviews: site.reviews, platform: site.platform }, keep));
+    actions.append(check, keep);
+
+    draw();
+    box.append(head, note, tiles, chips,
       el("p", s.known ? `Scaling signs: ${s.met.length} of ${s.known}${s.met.length ? " (" + s.met.join(", ") + ")" : ""}` : "Scaling signs: not enough data"),
-      button);
-    box.prepend(scenario(ad, assumptions));
+      actions, status, form, details);
     return box;
   }
 

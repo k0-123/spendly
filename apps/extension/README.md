@@ -13,5 +13,7 @@ Until you enter your own, it uses round example numbers (₹500/day, ₹100 CPM,
 - total spend = daily spend per ad × ads with this creative × days running
 - views = spend ÷ CPM × 1,000; orders = views × CTR × orders per click; revenue = orders × price
 
-Data stays in your browser.
+**Check website** opens the ad's landing page in the background, only when clicked, to read published price, reviews and store type. Turn it on once: extension icon → **Allow website checks**.
+
+Saved ads and your numbers stay in your browser.
 If no button appears, refresh the page.

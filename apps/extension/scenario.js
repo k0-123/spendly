@@ -16,9 +16,11 @@ const Scenario = (() => {
     const perDay = ok.daily ? a.daily * (variants ?? 1) : null;
     const spend = perDay !== null && days ? perDay * days : null;
     const views = spend !== null && ok.cpm ? (spend / a.cpm) * 1000 : null;
-    const orders = views !== null && ok.ctr && ok.cvr ? views * (a.ctr / 100) * (a.cvr / 100) : null;
+    const clicks = views !== null && ok.ctr ? views * (a.ctr / 100) : null;
+    const orders = clicks !== null && ok.cvr ? clicks * (a.cvr / 100) : null;
     const revenue = orders !== null && valid(price, 1e8) ? orders * price : null;
-    return { perDay, spend, views, orders, revenue, roas: revenue === null ? null : revenue / spend };
+    return { perDay, spend, views, clicks, orders, revenue,
+      cpc: clicks ? spend / clicks : null, cpa: orders ? spend / orders : null, roas: revenue === null ? null : revenue / spend };
   }
 
   const trim = (n) => String(+n.toFixed(2));

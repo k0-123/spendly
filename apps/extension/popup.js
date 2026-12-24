@@ -1,4 +1,4 @@
-const COLUMNS = ["advertiser", "id", "status", "start", "end", "days", "variants", "activeAds", "price", "url", "savedAt"];
+const COLUMNS = ["advertiser", "id", "status", "start", "end", "days", "variants", "activeAds", "price", "reviews", "platform", "url", "savedAt"];
 const $ = (id) => document.getElementById(id);
 // A leading apostrophe stops spreadsheets from running ad text as a formula.
 const cell = (v) => {
@@ -27,4 +27,8 @@ $("clear").addEventListener("click", async () => {
   await chrome.storage.local.remove((await saved()).map(([k]) => k));
   render();
 });
+const SITES = { origins: ["https://*/*"] };
+const showAccess = async () => { $("access").hidden = await chrome.permissions.contains(SITES); };
+$("allow").addEventListener("click", async () => { await chrome.permissions.request(SITES); showAccess(); });
+showAccess();
 render();
